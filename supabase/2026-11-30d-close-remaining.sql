@@ -122,7 +122,12 @@ $$;
 GRANT EXECUTE ON FUNCTION public.guest_self_lookup(UUID, TEXT) TO anon, authenticated;
 
 -- Same change to the upsert's return shape, so the two stay interchangeable.
-CREATE OR REPLACE FUNCTION public.guest_self_upsert(p_payload JSONB)
+-- DROP first, not CREATE OR REPLACE: the TABLE(...) return type is the
+-- function's OUT-parameter row type, and Postgres will not let REPLACE change
+-- it (42P13). Nothing in the database depends on this function - the client
+-- reaches it over HTTP - so dropping it inside the transaction is safe.
+DROP FUNCTION IF EXISTS public.guest_self_upsert(JSONB);
+CREATE FUNCTION public.guest_self_upsert(p_payload JSONB)
 RETURNS TABLE (
   id UUID, anonymous_id TEXT, status TEXT, post_count INTEGER,
   has_email BOOLEAN, email_verified BOOLEAN, trust_score INTEGER

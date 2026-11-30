@@ -37,6 +37,15 @@ serverless functions under `api/`.
 - `src/lib/sanitize.ts` — **the only** approved path to `dangerouslySetInnerHTML`.
 - `supabase/*.sql` — hand-applied migrations, run via the Supabase SQL editor.
   Not a managed migration chain; files are historical and some are superseded.
+  Two rules follow from that:
+  - **A function that `RETURNS TABLE(...)` must be `DROP FUNCTION IF EXISTS`-ed
+    before being recreated.** `CREATE OR REPLACE` cannot change the OUT-parameter
+    row type and fails with `42P13`. Hit on 2026-11-30 when `guest_self_upsert`
+    changed `email` to `has_email`.
+  - **If you re-run an older `2026-11-30*` file, finish with the
+    highest-numbered one.** An earlier file can redefine a function that a later
+    one narrowed — re-running `-30` or `-30b` alone would put `guest_self_*`
+    back to returning the guest's email, which the client no longer expects.
 
 ## Architecture decisions that still stand
 - **Verification is server-authoritative.** `api/verification.ts` is one

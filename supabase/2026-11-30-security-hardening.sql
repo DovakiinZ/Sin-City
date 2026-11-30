@@ -20,6 +20,12 @@
 --  10. api_rate_limits table for the new server-side rate limiter.
 -- ============================================================================
 
+-- !! ORDERING RULE: this file defines guest_self_lookup / guest_self_upsert,
+-- !! which 2026-11-30d LATER redefines to return has_email instead of the
+-- !! guest's email address. If you ever re-run this file, re-run
+-- !! 2026-11-30d-close-remaining.sql afterwards, or the client will break:
+-- !! it reads has_email and this file's version returns email.
+
 BEGIN;
 
 -- ---------------------------------------------------------------------------
@@ -444,7 +450,10 @@ BEGIN
   END IF;
 END $$;
 
-CREATE OR REPLACE FUNCTION public.get_poll_tallies(p_poll_id UUID)
+-- DROP first: the TABLE(...) return type is this function's OUT-parameter
+-- row type, and Postgres refuses to REPLACE across a shape change (42P13).
+DROP FUNCTION IF EXISTS public.get_poll_tallies(UUID);
+CREATE FUNCTION public.get_poll_tallies(p_poll_id UUID)
 RETURNS TABLE (option_id UUID, votes BIGINT)
 LANGUAGE sql
 STABLE
@@ -477,7 +486,10 @@ GRANT EXECUTE ON FUNCTION public.get_poll_tallies(UUID) TO anon, authenticated;
 -- ---------------------------------------------------------------------------
 
 -- Columns a client is ever allowed to see, for its own row only.
-CREATE OR REPLACE FUNCTION public.guest_self_lookup(
+-- DROP first: the TABLE(...) return type is this function's OUT-parameter
+-- row type, and Postgres refuses to REPLACE across a shape change (42P13).
+DROP FUNCTION IF EXISTS public.guest_self_lookup(UUID, TEXT);
+CREATE FUNCTION public.guest_self_lookup(
   p_guest_id    UUID DEFAULT NULL,
   p_fingerprint TEXT DEFAULT NULL
 )
@@ -511,7 +523,10 @@ GRANT EXECUTE ON FUNCTION public.guest_self_lookup(UUID, TEXT) TO anon, authenti
 -- Create-or-refresh for the current visitor. Only the keys listed below are
 -- honoured; everything security-relevant is server-owned and ignored if the
 -- caller sends it.
-CREATE OR REPLACE FUNCTION public.guest_self_upsert(p_payload JSONB)
+-- DROP first: the TABLE(...) return type is this function's OUT-parameter
+-- row type, and Postgres refuses to REPLACE across a shape change (42P13).
+DROP FUNCTION IF EXISTS public.guest_self_upsert(JSONB);
+CREATE FUNCTION public.guest_self_upsert(p_payload JSONB)
 RETURNS TABLE (
   id UUID, anonymous_id TEXT, status TEXT, post_count INTEGER,
   email TEXT, email_verified BOOLEAN, trust_score INTEGER

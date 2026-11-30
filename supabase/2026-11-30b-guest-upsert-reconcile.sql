@@ -24,6 +24,12 @@
 -- resolve_anon_identity, using the IP observed on the request.
 -- ============================================================================
 
+-- !! ORDERING RULE: this file defines guest_self_lookup / guest_self_upsert,
+-- !! which 2026-11-30d LATER redefines to return has_email instead of the
+-- !! guest's email address. If you ever re-run this file, re-run
+-- !! 2026-11-30d-close-remaining.sql afterwards, or the client will break:
+-- !! it reads has_email and this file's version returns email.
+
 BEGIN;
 
 -- ---------------------------------------------------------------------------
@@ -45,7 +51,10 @@ END $$;
 -- ---------------------------------------------------------------------------
 -- 2. guest_self_upsert: accept attribution + email intelligence.
 -- ---------------------------------------------------------------------------
-CREATE OR REPLACE FUNCTION public.guest_self_upsert(p_payload JSONB)
+-- DROP first: the TABLE(...) return type is this function's OUT-parameter
+-- row type, and Postgres refuses to REPLACE across a shape change (42P13).
+DROP FUNCTION IF EXISTS public.guest_self_upsert(JSONB);
+CREATE FUNCTION public.guest_self_upsert(p_payload JSONB)
 RETURNS TABLE (
   id UUID, anonymous_id TEXT, status TEXT, post_count INTEGER,
   email TEXT, email_verified BOOLEAN, trust_score INTEGER
