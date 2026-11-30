@@ -286,31 +286,58 @@ Still not verified from a session: there was never database or Vercel access, so
 the SQL is verified-by-design. The verification queries at the foot of each
 migration are the only evidence.
 
+## All six migrations applied (reported by Bassam, 2026-11-30)
+`2026-11-30-security-hardening.sql`, `-30b`, `-30c`, `-30d`, `-30e`, `-30f`.
+
+Closed: C1-C4, H1-H8 (first pass), S1-S2 (second), S5 (third), F1-F7 (fourth),
+and the fifth pass's C1-C3 / H1-H14 / M1-M10. Not independently verified — there
+was no database access at any point, so the verification queries at the foot of
+each migration remain the only evidence.
+
 ## Still open
 
-### Needs the Vercel dashboard — one of these is urgent
-1. **Set `GIPHY_API_KEY` in Vercel, and delete `VITE_GIPHY_API_KEY`.** The GIF
-   pickers now call `/api/giphy`, which returns 500 until that variable exists.
-   **The GIF picker is broken in production until this is done.** The old
-   `VITE_` variable no longer does anything except sit in the bundle.
-2. **Rotate the Supabase service-role key and the Resend key.** Hygiene, given
-   how long the guest tables were reachable by `anon`.
+### Needs the Vercel dashboard
+1. **Set `GIPHY_API_KEY`, delete `VITE_GIPHY_API_KEY`.** Not yet confirmed done.
+   The GIF pickers call `/api/giphy`, which 500s until it exists.
+2. **Rotate the Supabase service-role key and the Resend key.**
 3. Consider Vercel WAF / BotID in front of the public API routes.
 
 ### Needs a browser
-4. **Smoke-test an anonymous visit and the GIF picker.** Guest creation goes
-   through `guest_self_upsert`, identity resolves server-side, and
-   `react-router` went to 7 — that upgrade typechecks, builds and bundles, but
-   no route has been clicked through.
+4. **Smoke-test**: an anonymous post (exercises `guest_self_upsert` and
+   server-side identity), a few route changes (react-router 7 has never been
+   clicked through), the GIF picker, and the admin panel — `-30f` revokes
+   `PUBLIC EXECUTE` schema-wide, so that is where breakage would surface.
 
-### Decisions, not defects
-5. **Old-post claiming** stopped with S5. It rode on
-   `log_guest_security_with_claim`, which the client calls but which is not
-   defined anywhere in this repo, so its logic could not be ported. Needs
-   rebuilding server-side if the behaviour is wanted.
-6. **The VPN gate (S3) is advisory only.** Making it enforcing carries real
-   false-positive risk - `7b689e0` already had to stop blocking on ip-api's
-   hosting flag.
-7. **`api/` is at 12 functions of 12.** The Giphy proxy took the last slot.
-   Reverting `api/giphy.ts` plus its three call sites is the whole change if the
-   headroom is worth more than closing a quota-abuse issue.
+### Decisions, each documented in the relevant migration footer
+5. **The IP salt is committed to this repo** (`'sin-city-secure-salt-v1'` in
+   `secure-ip-handling.sql:98`). Revoking `generate_ip_fingerprint` stops new
+   lookups but does not un-leak the hashes already stored — every historical
+   `ip_hash` / `ip_fingerprint` is plaintext-equivalent to anyone who read the
+   source. Needs a salt rotation plus a re-hash, or explicit acceptance.
+6. **`get_request_ip()` takes the FIRST X-Forwarded-For entry**, which a client
+   can prepend. `enforce_ip_block()` is a BEFORE INSERT trigger on posts and
+   comments that tests `is_ip_blocked(get_request_ip())`, so IP bans are
+   bypassable with one request header. The fix is to take the last entry, but
+   the correct index depends on the edge topology — confirm before changing.
+7. **Admin MFA is enforced only in React.** One-line fix in the header of
+   `-30e`; not applied because it locks out any admin not yet enrolled.
+8. **`search_posts` does not filter `is_registered_only`**, so
+   `search_posts('')` returns the full content of every registered-only post to
+   an anonymous caller. Needs a predicate added to the body.
+9. **`get_popular_posts(integer)` / `get_trending_posts(integer)`** filter only
+   `draft`, leaking hidden and soft-deleted titles. Correct zero-argument
+   overloads exist in `fix-missing-rpc-functions.sql`; drop the integer ones.
+10. **Three files drop every policy on their table when re-run**:
+    `notifications-setup.sql`, `fix-avatars.sql`, `create-site-settings.sql`.
+    Re-running any of them silently reverts this work. They need banners.
+11. **`api/` is at 12 of 12 functions.** `api/ascii.ts` is spending a slot on a
+    path that cannot succeed — `bin/` holds only a `.keep` saying the jp2a
+    binary should go there, so the endpoint always returns `fallback: true` and
+    AsciiTools uses its client-side converter. That is the slot to reclaim if
+    the Giphy proxy's cost matters; left alone because the `.keep` implies the
+    binary is still intended.
+
+### Old-post claiming
+12. Stopped with S5. It rode on `log_guest_security_with_claim`, which the client
+    called but which is not defined anywhere in this repo, so its logic could
+    not be ported. Needs rebuilding server-side if the behaviour is wanted.
