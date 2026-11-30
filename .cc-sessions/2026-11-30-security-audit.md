@@ -158,12 +158,58 @@ resolution (js-yaml 4.3.2, lodash 4.18.1).
 
 **Lesson for this repo: never put a helper under `api/`.** Recorded in CLAUDE.md.
 
+## Second pass — the unreviewed surface (2026-11-30)
+Covered what the first audit missed: the five upstream commits
+(`2026-11-26`, `2026-11-26b`, `2026-11-26c`, `lib/network.ts`, `VpnGuard.tsx`,
+`src/lib/tracking.ts`, the admin components) and the DM/messaging layer
+(`messaging-schema.sql`, `dm-schema.sql`, `follow-requests-and-dm-gate.sql`,
+`dm-archive-only.sql`, chat schemas), plus comments / reactions / follows /
+bookmarks / presence / poll votes.
+
+### Found
+
+| # | Issue | Impact |
+|---|---|---|
+| S1 (high) | **`site_settings` had RLS disabled and no policies.** Created by `2026-11-26` with `CREATE TABLE IF NOT EXISTS` and never secured, so Supabase's default grants left it writable by `anon` over PostgREST. | It is a site-wide authorisation switch. `block_vpn=false` disables the VPN gate; `allow_anonymous_posts=true` defeats registered-only mode, because the `posts` INSERT policy in `create-site-settings.sql` subqueries this table. Two separate gates, both flippable by any visitor. |
+| S2 (medium) | **DM message tampering / forgery.** `"Users can update read status"` on `session_messages` scopes rows to the session's participants but is a whole-row UPDATE — RLS cannot restrict columns. | Either participant could rewrite the other party's `content` / `gif_url` / `voice_url` after the fact, and set `sender_id` to fabricate a message as if the other person had sent it. Only `is_deleted` was protected. |
+| S3 (low) | **The VPN gate is advisory, not enforced.** `VpnGuard.tsx` renders a block screen from the `/api/guest-init` POST response and caches the verdict in `localStorage` (`sin_city_access_gate`). No RLS policy or write path consults `block_vpn`. | Bypassable by editing localStorage or calling the Supabase API directly. Fine as friction against casual abuse; it is not a control, and the upstream commit message reads as though it were. |
+| S4 (low) | **`VITE_GIPHY_API_KEY` ships in the client bundle** (`GifPicker.tsx`, `chat/MediaComposer.tsx`). | Extractable from the JS, so the Giphy quota is abusable. Inherent to a browser-side Giphy call; a small proxy endpoint would fix it, and there is now one free function slot. |
+
+### Checked and clean
+- `2026-11-26` is well built: `record_user_visit` is `REVOKE`d from
+  anon/authenticated and granted only to `service_role`, `get_users_with_activity`
+  is admin-guarded, `ip_security_logs` is admin-read-only, `search_path` pinned.
+- `2026-11-26c` analytics RPCs are all admin-guarded with `search_path` set.
+- `src/lib/tracking.ts` clamps referrer/landing_page to 500 chars and the UTM
+  keys to a fixed list, and the admin components render them through JSX (no
+  `dangerouslySetInnerHTML` anywhere under `src/components/admin/`), so
+  attacker-chosen `?utm_source=` cannot become stored XSS in the admin panel.
+- DM row scoping is otherwise correct: SELECT/INSERT on `session_messages` and
+  `message_sessions` are participant-scoped, hard delete has been removed in
+  favour of `soft_delete_message()`, and the follow gate is enforced in
+  `dm_allowed()` / `get_or_create_session()` rather than client-side.
+- `notification_email_settings`, `comments`, `reactions`, `follows`,
+  `bookmarks`, `post_poll_votes` are all owner-scoped.
+- No hardcoded secrets in `src/` — every key reads from `import.meta.env`.
+- `site_settings` was the only remaining table in `public` without RLS.
+
+### Fixed
+`supabase/2026-11-30c-second-pass-fixes.sql` — S1 (RLS + public read +
+admin-only write) and S2 (column-level `GRANT UPDATE (read_at)`, replacing the
+whole-row grant; the app's only direct update is `{ read_at }` in
+`useSessionMessages.ts`, so behaviour is unchanged). S3 and S4 are reported, not
+changed: both are product decisions rather than defects.
+
+
 ## Still open / next session
-1. **Smoke-test the anonymous-visitor path** — guest creation, the email gate,
+1. **Run `supabase/2026-11-30c-second-pass-fixes.sql`** — closes S1 and S2 above.
+   S1 is the significant one: until it runs, any visitor can disable the VPN gate
+   and switch anonymous posting on.
+2. **Smoke-test the anonymous-visitor path** — guest creation, the email gate,
    and posting now all route through `guest_self_lookup` / `guest_self_upsert`,
    and `/api/identity-init` resolves identity server-side. This is the highest-risk
    regression surface of the whole pass.
-2. **`log_guest_security_v2`** still accepts client-supplied `p_ip_hash` / `p_vpn_detected` / `p_tor_detected` (`useGuestFingerprint.ts` ~line 468). Same class as H3; wants the same server-side treatment.
-3. **Rotate the Supabase service-role key and Resend key** as hygiene, since C3 meant the DB was effectively open.
-4. **Breaking upgrades deliberately not applied**: `react-router` 7 (remaining moderate open-redirect) and `zod` 4 (memory-exhaustion DoS).
-5. Consider Vercel WAF / BotID rate limiting in front of the public API routes.
+3. **`log_guest_security_v2`** still accepts client-supplied `p_ip_hash` / `p_vpn_detected` / `p_tor_detected` (`useGuestFingerprint.ts` ~line 468). Same class as H3; wants the same server-side treatment.
+4. **Rotate the Supabase service-role key and Resend key** as hygiene, since C3 meant the DB was effectively open.
+5. **Breaking upgrades deliberately not applied**: `react-router` 7 (remaining moderate open-redirect) and `zod` 4 (memory-exhaustion DoS).
+6. Consider Vercel WAF / BotID rate limiting in front of the public API routes.
