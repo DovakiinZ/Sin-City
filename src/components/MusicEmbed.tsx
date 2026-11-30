@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { Music as MusicIcon, Play } from "lucide-react";
 import MusicCard, { MusicMetadata } from "./MusicCard";
 import { extractYouTubeVideoId, getPrivacyEnhancedEmbedUrl, getYouTubeThumbnailUrl } from "@/utils/youtube";
+import { isSafeMusicUrl } from '@/lib/safeUrl';
 
 interface MusicEmbedProps {
     url: string;
@@ -68,7 +69,7 @@ const MusicEmbed = ({ url, compact = false, metadata }: MusicEmbedProps) => {
             setPlatform('apple');
             // Apple Music embeds are unreliable, only set if metadata provides embed_url
             if (metadata?.embed_url) {
-                setEmbedUrl(metadata.embed_url);
+                setEmbedUrl(isSafeMusicUrl(metadata.embed_url) ? metadata.embed_url : '');
             }
         }
     }, [url, metadata]);

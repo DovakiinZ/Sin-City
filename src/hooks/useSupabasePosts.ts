@@ -340,7 +340,6 @@ export async function createThread(
         user_id: authorInfo.user_id || null,
         guest_id: authorInfo.guest_id || null,
         author_name: authorInfo.author_name,
-        author_email: authorInfo.author_email || "",
     }));
 
     const { data, error } = await supabase
@@ -433,7 +432,6 @@ export async function replyAsThreadPost(
         type: "Text",
         content: content,
         author_name: authorInfo.author_name,
-        author_email: authorInfo.author_email,
         user_id: authorInfo.user_id || null,
         guest_id: authorInfo.guest_id || null,
         thread_id: threadId,

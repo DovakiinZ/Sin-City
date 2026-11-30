@@ -155,7 +155,7 @@ export async function listPostsFromDb(options?: ListPostsOptions): Promise<ListP
   let query = supabase
     .from("posts")
     .select(`
-      id,slug,title,type,content,text_align,attachments,gif_url,author_name,author_email,author_avatar,user_id,guest_id,view_count,created_at,draft,hidden,is_pinned,is_registered_only,is_deleted,thread_id,thread_position,music_metadata,
+      id,slug,title,type,content,text_align,attachments,gif_url,author_name,author_avatar,user_id,guest_id,view_count,created_at,draft,hidden,is_pinned,is_registered_only,is_deleted,thread_id,thread_position,music_metadata,
       guests:guest_id (anonymous_id)
     `)
     .order("created_at", { ascending: false });
@@ -268,7 +268,9 @@ export function toDbPost(input: {
         ? attachments.map<AttachmentMetadata>((f) => ({ name: f.name, size: f.size, type: f.type }))
         : null,
     author_name: user?.username || null,
-    author_email: user?.email || null,
+    // author_email is deliberately not stored. posts has no column grants and
+    // its SELECT policy is open, so every value written here was served to
+    // anonymous visitors with the post. It was also read nowhere.
     author_avatar: user?.avatarDataUrl || null,
   } satisfies DbPost;
 }

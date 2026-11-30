@@ -318,7 +318,6 @@ const AsciiFeed = () => {
         gif_url: p.gif_url || null,
         draft: false,
         author_name: user?.username || user?.email || identity?.anon_id || "Anonymous",
-        author_email: user?.email || "",
         author_avatar: user?.avatarDataUrl || null,
         user_id: user?.id || null,
         guest_id: guest_id || null,

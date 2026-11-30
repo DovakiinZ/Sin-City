@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Music, Play, Pause, SkipForward, SkipBack, Square, Users } from "lucide-react";
 import { useMusicLinks } from "@/hooks/useMusicLinks";
 import LiveListenersModal from "./effects/LiveListenersModal";
+import { isSafeMusicUrl } from '@/lib/safeUrl';
 
 const HearThisButton = () => {
     const [currentIndex, setCurrentIndex] = useState(0);
@@ -16,6 +17,8 @@ const HearThisButton = () => {
     const openSong = (index: number) => {
         if (musicLinks.length === 0) return;
         const song = musicLinks[index];
+        // Same stored value, same reason — see src/lib/safeUrl.ts.
+        if (!isSafeMusicUrl(song.url)) return;
         window.open(song.url, "_blank", "noopener,noreferrer");
     };
 

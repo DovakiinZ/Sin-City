@@ -4,6 +4,7 @@ import { supabase } from "@/lib/supabase";
 import { convertToAscii } from "@/lib/ascii";
 import { validateMusicUrl } from "@/hooks/useMusicLinks";
 import { arabicPoetry } from "@/data/arabicPoetry";
+import { isSafeMusicUrl } from '@/lib/safeUrl';
 
 interface TerminalCommandProps {
     onClose: () => void;
@@ -182,6 +183,13 @@ const TerminalCommand = ({ onClose }: TerminalCommandProps) => {
 
             // Pick random
             const song = data[Math.floor(Math.random() * data.length)];
+            // Checked at the sink: this value comes from music_links, and until
+            // 2026-11-30g any logged-in account could insert an arbitrary url
+            // there. A `javascript:` URL assigned to location.href runs in this
+            // origin, where the Supabase session lives.
+            if (!isSafeMusicUrl(song.url)) {
+                return `Could not play ${mood} vibes: that track has an unsupported link.`;
+            }
             // Use location.href for better mobile compatibility (window.open is often blocked)
             window.location.href = song.url;
             return `Playing ${mood} vibes: ${song.title} (${song.platform})...`;

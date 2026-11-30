@@ -102,7 +102,15 @@ export default function UserProfile() {
                 return;
             }
 
-            const searchName = decodeURIComponent(rawUsername).trim();
+            const rawSearchName = decodeURIComponent(rawUsername).trim();
+
+            // Escape LIKE wildcards: an unescaped % in the URL segment matches any
+
+            // profile, and prefix probing (/user/a%25, /user/ab%25) walks the user
+
+            // table one character at a time.
+
+            const searchName = rawSearchName.replace(/([\%_])/g, '\$1');
 
             try {
                 let foundUser: any = null;
