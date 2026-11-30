@@ -98,11 +98,21 @@ DOM sinks, dependency tree, git history, and HTTP response headers.
 - `npm run build` — succeeds.
 - `npm test` — 43/43 pass (was 32; +11 XSS regression tests).
 
+## Done after the audit (reported by Bassam, 2026-11-30)
+- `supabase/2026-11-30-security-hardening.sql` applied in the Supabase SQL editor.
+- `IP_HASH_SALT` and `CRON_SECRET` set in Vercel. The new salt means historical
+  `ip_hash` values no longer correlate with freshly computed ones.
+
+C2 / C3 / C4 are therefore closed. Not independently verified from here — no DB
+or Vercel access in that session — so if anything behaves oddly, re-run the four
+verification queries at the bottom of the migration first.
+
 ## Still open / next session
-1. **Apply `supabase/2026-11-30-security-hardening.sql`** in the Supabase SQL editor and read the four verification queries at the bottom. Nothing in the DB is fixed until this runs. C2/C3/C4 are live until then.
-2. **Set `IP_HASH_SALT` and `CRON_SECRET` in Vercel** — neither is in `.env.local`, so `IP_HASH_SALT` has been running on the published fallback. `guest-init` / `identity-init` now return 500 without it, and cron 401s without `CRON_SECRET`. Note: a new salt invalidates all historical `ip_hash` values.
-3. **Smoke-test the anonymous-visitor path** after both of the above — guest creation, the email gate, and posting all now route through the new RPCs.
-4. **`log_guest_security_v2`** still accepts client-supplied `p_ip_hash` / `p_vpn_detected` / `p_tor_detected` (`useGuestFingerprint.ts` ~line 468). Same class as H3; wants the same server-side treatment.
-5. **Rotate the Supabase service-role key and Resend key** as hygiene, since C3 meant the DB was effectively open.
-6. **Breaking upgrades deliberately not applied**: `react-router` 7 (remaining moderate open-redirect) and `zod` 4 (memory-exhaustion DoS).
-7. Consider Vercel WAF / BotID rate limiting in front of the public API routes.
+1. **Smoke-test the anonymous-visitor path** — guest creation, the email gate,
+   and posting now all route through `guest_self_lookup` / `guest_self_upsert`,
+   and `/api/identity-init` resolves identity server-side. This is the highest-risk
+   regression surface of the whole pass.
+2. **`log_guest_security_v2`** still accepts client-supplied `p_ip_hash` / `p_vpn_detected` / `p_tor_detected` (`useGuestFingerprint.ts` ~line 468). Same class as H3; wants the same server-side treatment.
+3. **Rotate the Supabase service-role key and Resend key** as hygiene, since C3 meant the DB was effectively open.
+4. **Breaking upgrades deliberately not applied**: `react-router` 7 (remaining moderate open-redirect) and `zod` 4 (memory-exhaustion DoS).
+5. Consider Vercel WAF / BotID rate limiting in front of the public API routes.
