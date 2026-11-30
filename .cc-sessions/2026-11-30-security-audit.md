@@ -139,19 +139,31 @@ the client that depends on it shipped, which broke anonymous visitors in
 production until the deploy landed. For coupled DB/client changes, ship the code
 first.
 
+## Deploy failure after the push (2026-11-30)
+Two Vercel deployments failed. Cause: **every file under `api/` is deployed as a
+Serverless Function, and the Hobby plan allows 12 per deployment.** `api/` was
+already at 12 — commit `8392506` had deleted an endpoint to free a slot — so
+`api/lib/cors.ts` + `api/lib/rate-limit.ts` took it to 14.
+
+Fixed by moving all three helpers to the root `lib/`, which is where this repo
+already keeps shared code precisely because it sits outside `api/`. `api/lib/`
+is gone; 11 functions, one slot of headroom. `tsconfig.api.json` was widened to
+all nine entry points at the same time, which surfaced (and fixed) four
+pre-existing `unknown`-typed `response.json()` sites.
+
+Ruled out by checking rather than assuming: the npm `overrides` added during the
+audit are *not* a lockfile-sync problem — `npm ci --dry-run` resolves cleanly,
+npm 10 does not record `overrides` in the lockfile root, and they are applied in
+resolution (js-yaml 4.3.2, lodash 4.18.1).
+
+**Lesson for this repo: never put a helper under `api/`.** Recorded in CLAUDE.md.
+
 ## Still open / next session
-1. **Run `supabase/2026-11-30b-guest-upsert-reconcile.sql`** — restores the
-   column-scoped SELECT grant on `guests` that the hardening migration's
-   whole-table `GRANT SELECT` overwrote (RLS meant nothing was exposed, but the
-   column restriction should not have been dropped), and teaches
-   `guest_self_upsert` about `geo_mismatch` / referrer / landing_page / utm and
-   the email-intel flags, which otherwise stopped being written once the client
-   left the table.
-2. **Smoke-test the anonymous-visitor path** — guest creation, the email gate,
+1. **Smoke-test the anonymous-visitor path** — guest creation, the email gate,
    and posting now all route through `guest_self_lookup` / `guest_self_upsert`,
    and `/api/identity-init` resolves identity server-side. This is the highest-risk
    regression surface of the whole pass.
-3. **`log_guest_security_v2`** still accepts client-supplied `p_ip_hash` / `p_vpn_detected` / `p_tor_detected` (`useGuestFingerprint.ts` ~line 468). Same class as H3; wants the same server-side treatment.
-4. **Rotate the Supabase service-role key and Resend key** as hygiene, since C3 meant the DB was effectively open.
-5. **Breaking upgrades deliberately not applied**: `react-router` 7 (remaining moderate open-redirect) and `zod` 4 (memory-exhaustion DoS).
-6. Consider Vercel WAF / BotID rate limiting in front of the public API routes.
+2. **`log_guest_security_v2`** still accepts client-supplied `p_ip_hash` / `p_vpn_detected` / `p_tor_detected` (`useGuestFingerprint.ts` ~line 468). Same class as H3; wants the same server-side treatment.
+3. **Rotate the Supabase service-role key and Resend key** as hygiene, since C3 meant the DB was effectively open.
+4. **Breaking upgrades deliberately not applied**: `react-router` 7 (remaining moderate open-redirect) and `zod` 4 (memory-exhaustion DoS).
+5. Consider Vercel WAF / BotID rate limiting in front of the public API routes.
