@@ -2,7 +2,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { getServiceClient } from '../lib/verification-db.js';
 import { renderActivityEmail, type EmailNotification } from '../lib/notification-email.js';
-import { secretMatches } from './lib/rate-limit.js';
+import { secretMatches } from '../lib/rate-limit.js';
 
 const APP_URL = process.env.APP_URL || 'https://cicada.city';
 const MAX_BATCH = 200;

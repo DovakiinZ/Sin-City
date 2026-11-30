@@ -21,12 +21,17 @@ serverless functions under `api/`.
   (note: the app has pre-existing unrelated type errors; check only your files)
 
 ## Key paths
-- `api/` — Vercel serverless functions. `api/lib/` holds shared helpers:
+- `api/` — Vercel serverless functions. **Every file under `api/` counts as a
+  function, and the Hobby plan caps a deployment at 12.** Helpers must NOT live
+  under `api/` — putting two there took the count to 14 and failed the build on
+  2026-11-30. Currently 11, so there is one slot of headroom.
+- `lib/` — ALL shared code, imported from `api/` as `../lib/x.js`:
   `ip-utils.ts` (client IP + hashing), `cors.ts` (origin allowlist),
-  `rate-limit.ts` (fixed-window limiter, constant-time secret compare, CSPRNG OTP).
-- `lib/` — code shared by functions: `verification-db.ts` (service client),
+  `rate-limit.ts` (fixed-window limiter, constant-time secret compare, CSPRNG
+  OTP), `verification-db.ts` (service client),
   `verification-state.ts` (grace/OTP/reminder state machine, pure + unit tested),
-  `verification-email.ts`, `notification-email.ts` (pure renderers).
+  `verification-email.ts`, `notification-email.ts` (pure renderers),
+  `network.ts` (geo/VPN lookup).
 - `src/lib/sanitize.ts` — **the only** approved path to `dangerouslySetInnerHTML`.
 - `supabase/*.sql` — hand-applied migrations, run via the Supabase SQL editor.
   Not a managed migration chain; files are historical and some are superseded.

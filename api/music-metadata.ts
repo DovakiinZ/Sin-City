@@ -1,7 +1,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { applyCors } from './lib/cors.js';
-import { allow } from './lib/rate-limit.js';
-import { getClientIP, hashIP } from './lib/ip-utils.js';
+import { applyCors } from '../lib/cors.js';
+import { allow } from '../lib/rate-limit.js';
+import { getClientIP, hashIP } from '../lib/ip-utils.js';
 
 interface MusicMetadata {
     url: string;
@@ -23,7 +23,7 @@ async function fetchSpotifyMetadata(url: string): Promise<MusicMetadata | null> 
         const response = await fetch(oembedUrl);
         if (!response.ok) return null;
 
-        const data = await response.json();
+        const data = await response.json() as Record<string, any>;
 
         // Extract track/album/playlist ID for embed URL
         const match = url.match(/spotify\.com\/(track|album|playlist)\/([a-zA-Z0-9]+)/);
@@ -143,7 +143,7 @@ async function fetchYouTubeMetadata(url: string): Promise<MusicMetadata | null> 
         let oembedThumbnail = '';
 
         if (response.ok) {
-            const data = await response.json();
+            const data = await response.json() as Record<string, any>;
             title = data.title || 'YouTube Video';
             artist = data.author_name || 'YouTube';
             oembedThumbnail = data.thumbnail_url || '';
@@ -197,7 +197,7 @@ async function fetchAppleMusicMetadata(url: string): Promise<MusicMetadata | nul
             return createAppleMusicFallback(url);
         }
 
-        const data = await response.json();
+        const data = await response.json() as Record<string, any>;
 
         // Extract song/album ID for embed
         // URL format: https://music.apple.com/{country}/album/{album-name}/{album-id}?i={track-id}

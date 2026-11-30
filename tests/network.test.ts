@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { classifyNetwork } from '../lib/network';
-import { getClientIP, isPrivateIP, isValidIP, normalizeIP } from '../api/lib/ip-utils';
+import { getClientIP, isPrivateIP, isValidIP, normalizeIP } from '../lib/ip-utils';
 
 describe('classifyNetwork', () => {
   it('does not flag residential / mobile ISPs', () => {

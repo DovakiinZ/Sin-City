@@ -5,8 +5,8 @@ import os from 'os';
 import path from 'path';
 import crypto from 'crypto';
 import { execFile } from 'child_process';
-import { allow } from './lib/rate-limit.js';
-import { getClientIP, hashIP } from './lib/ip-utils.js';
+import { allow } from '../lib/rate-limit.js';
+import { getClientIP, hashIP } from '../lib/ip-utils.js';
 
 export const config = {
     runtime: 'nodejs',

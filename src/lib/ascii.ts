@@ -271,8 +271,8 @@ function loadImage(input: File | string): Promise<HTMLImageElement> {
 }
 
 // Generate PNG from ASCII
-export function generateAsciiPng(text: string, options: { width: number, height: number, mode: AsciiMode, fontSize?: number }): string {
-    const { width: charWidth, mode, fontSize = 14 } = options;
+export function generateAsciiPng(text: string, options: { width: number, height: number, mode: AsciiMode, fontSize?: number, color?: string }): string {
+    const { width: charWidth, mode, fontSize = 14, color = "#ffffff" } = options;
     const lines = text.split('\n');
     const charHeightCount = lines.length;
 
@@ -298,7 +298,12 @@ export function generateAsciiPng(text: string, options: { width: number, height:
 
     ctx2.font = `${fontSize}px 'Courier New', monospace`;
     ctx2.textBaseline = "top";
-    ctx2.fillStyle = "#ffffff";
+    ctx2.fillStyle = color;
+    // Phosphor glow for tinted (non-white) exports
+    if (color !== "#ffffff") {
+        ctx2.shadowColor = color;
+        ctx2.shadowBlur = fontSize * 0.4;
+    }
 
     // Antialiasing might blur text at small sizes, but it's okay for PNG.
     // For crisp pixel art style, we might want to disable smoothing, but this is font rendering.

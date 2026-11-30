@@ -32,6 +32,7 @@ const AdminDashboard = lazy(() => import("./pages/AdminDashboard"));
 const About = lazy(() => import("./pages/About"));
 const Contact = lazy(() => import("./pages/Contact"));
 const AsciiTools = lazy(() => import("./pages/AsciiTools"));
+const AsciiGallery = lazy(() => import("./pages/AsciiGallery"));
 const ThreadView = lazy(() => import("./pages/ThreadView"));
 const ChatPage = lazy(() => import("./pages/ChatPage"));
 const Leaderboard = lazy(() => import("./pages/Leaderboard"));
@@ -137,6 +138,7 @@ const AppContent = () => {
               <Route path="/about" element={<About />} />
               <Route path="/contact" element={<Contact />} />
               <Route path="/ascii" element={<AsciiTools />} />
+              <Route path="/ascii/gallery" element={<AsciiGallery />} />
               <Route path="/login" element={<Login />} />
               <Route path="/register" element={<Register />} />
               <Route path="/forgot-password" element={<ForgotPassword />} />

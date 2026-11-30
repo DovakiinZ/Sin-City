@@ -2,208 +2,188 @@ import { useState, useRef, ChangeEvent, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { Upload, Copy, Check, Download } from "lucide-react";
 import { Slider } from "@/components/ui/slider";
-import { Switch } from "@/components/ui/switch";
+import { convertToAscii, generateAsciiPng } from "@/lib/ascii";
+import { cn } from "@/lib/utils";
+import { sanitizeAsciiHtml } from "@/lib/sanitize";
 
-// Character sets for ASCII conversion
-const ASCII_CHARS_DETAILED = "@%#*+=-:. ";
-const ASCII_CHARS_BW = "█▓▒░ ";
+type PhosphorStyle = "green" | "amber" | "white" | "color";
+
+const STYLE_CONFIG: Record<
+    PhosphorStyle,
+    { label: string; color: string; glow: string; swatch: string }
+> = {
+    green: {
+        label: "Phosphor",
+        color: "#39ff14",
+        glow: "0 0 4px #39ff14, 0 0 9px rgba(57,255,20,0.45)",
+        swatch: "#39ff14",
+    },
+    amber: {
+        label: "Amber",
+        color: "#ffb000",
+        glow: "0 0 4px #ffb000, 0 0 9px rgba(255,176,0,0.45)",
+        swatch: "#ffb000",
+    },
+    white: {
+        label: "Mono",
+        color: "#e6e6e6",
+        glow: "0 0 3px rgba(230,230,230,0.35)",
+        swatch: "#e6e6e6",
+    },
+    color: {
+        label: "Full Color",
+        color: "",
+        glow: "",
+        swatch: "linear-gradient(90deg,#ff2e88,#39ff14,#00b3ff)",
+    },
+};
 
 export default function ImageToAsciiConverter() {
-    const [asciiArt, setAsciiArt] = useState<string>("");
-    const [isProcessing, setIsProcessing] = useState(false);
-    const [width, setWidth] = useState(100);
-    const [contrast, setContrast] = useState(1);
-    const [copied, setCopied] = useState(false);
-    const [blackAndWhite, setBlackAndWhite] = useState(true);
-    const fileInputRef = useRef<HTMLInputElement>(null);
     const [imageSrc, setImageSrc] = useState<string | null>(null);
-    const [bwImageSrc, setBwImageSrc] = useState<string | null>(null);
+    const [asciiText, setAsciiText] = useState("");
+    const [asciiHtml, setAsciiHtml] = useState<string | null>(null);
+    const [style, setStyle] = useState<PhosphorStyle>("green");
+    const [width, setWidth] = useState(120);
+    const [contrast, setContrast] = useState(1.8);
+    const [isProcessing, setIsProcessing] = useState(false);
+    const [copied, setCopied] = useState(false);
+    const fileInputRef = useRef<HTMLInputElement>(null);
 
     const handleFileChange = (e: ChangeEvent<HTMLInputElement>) => {
         const file = e.target.files?.[0];
-        if (file) {
-            const reader = new FileReader();
-            reader.onload = (event) => {
-                const result = event.target?.result as string;
-                setImageSrc(result);
-            };
-            reader.readAsDataURL(file);
-        }
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = (ev) => setImageSrc(ev.target?.result as string);
+        reader.readAsDataURL(file);
     };
 
-    // Re-process when image or settings change
+    // Re-process whenever the image or any setting changes.
     useEffect(() => {
-        if (imageSrc) {
-            setIsProcessing(true);
-            const img = new Image();
-            img.onload = () => {
-                convertToAscii(img);
-                if (blackAndWhite) {
-                    generateBWImage(img);
-                }
-                setIsProcessing(false);
-            };
-            img.onerror = () => {
-                setIsProcessing(false);
-                setAsciiArt("Error loading image");
-            };
-            img.src = imageSrc;
-        } else {
-            setAsciiArt("");
-            setBwImageSrc(null);
+        if (!imageSrc) {
+            setAsciiText("");
+            setAsciiHtml(null);
+            return;
         }
-    }, [imageSrc, width, contrast, blackAndWhite]);
+        let cancelled = false;
+        setIsProcessing(true);
+        convertToAscii(imageSrc, {
+            width,
+            mode: style === "color" ? "color" : "mono",
+            invert: true,
+            charset: "jp2a",
+            contrast,
+            gamma: 0.9,
+            dither: true,
+        })
+            .then((out) => {
+                if (cancelled) return;
+                setAsciiText(out.ascii_text);
+                setAsciiHtml(out.html ?? null);
+            })
+            .catch(() => {
+                if (!cancelled) setAsciiText("Error processing image");
+            })
+            .finally(() => {
+                if (!cancelled) setIsProcessing(false);
+            });
+        return () => {
+            cancelled = true;
+        };
+    }, [imageSrc, style, width, contrast]);
 
-    const generateBWImage = (img: HTMLImageElement) => {
-        const canvas = document.createElement("canvas");
-        const ctx = canvas.getContext("2d");
-
-        if (!ctx) return;
-
-        canvas.width = img.width;
-        canvas.height = img.height;
-
-        ctx.drawImage(img, 0, 0);
-
-        const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-        const data = imageData.data;
-
-        // Convert to grayscale
-        for (let i = 0; i < data.length; i += 4) {
-            const gray = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
-            data[i] = gray;
-            data[i + 1] = gray;
-            data[i + 2] = gray;
-        }
-
-        ctx.putImageData(imageData, 0, 0);
-        setBwImageSrc(canvas.toDataURL());
-    };
-
-    const convertToAscii = (img: HTMLImageElement) => {
-        const canvas = document.createElement("canvas");
-        const ctx = canvas.getContext("2d");
-
-        if (!ctx) return;
-
-        // Calculate dimensions
-        const aspectRatio = img.height / img.width;
-        const finalWidth = width;
-        // Font aspect ratio correction (approx 0.55)
-        const finalHeight = Math.floor(finalWidth * aspectRatio * 0.55);
-
-        canvas.width = finalWidth;
-        canvas.height = finalHeight;
-
-        ctx.drawImage(img, 0, 0, finalWidth, finalHeight);
-
-        const imageData = ctx.getImageData(0, 0, finalWidth, finalHeight);
-        const data = imageData.data;
-
-        let asciiStr = "";
-        const chars = blackAndWhite ? ASCII_CHARS_BW : ASCII_CHARS_DETAILED;
-
-        for (let i = 0; i < finalHeight; i++) {
-            for (let j = 0; j < finalWidth; j++) {
-                const offset = (i * finalWidth + j) * 4;
-                const r = data[offset];
-                const g = data[offset + 1];
-                const b = data[offset + 2];
-
-                // Calculate brightness
-                const brightness = (0.299 * r + 0.587 * g + 0.114 * b);
-
-                // Apply contrast
-                const factor = (259 * (contrast + 255)) / (255 * (259 - contrast));
-                const contrasted = factor * (brightness - 128) + 128;
-                const clamped = Math.max(0, Math.min(255, contrasted));
-
-                // Map to char
-                const charIndex = Math.floor((clamped / 255) * (chars.length - 1));
-                asciiStr += chars[chars.length - 1 - charIndex];
-            }
-            asciiStr += "\n";
-        }
-
-        setAsciiArt(asciiStr);
-    };
+    const cfg = STYLE_CONFIG[style];
 
     const copyToClipboard = () => {
-        navigator.clipboard.writeText(asciiArt);
+        navigator.clipboard.writeText(asciiText);
         setCopied(true);
         setTimeout(() => setCopied(false), 2000);
     };
 
-    const downloadAsciiArt = () => {
-        const blob = new Blob([asciiArt], { type: 'text/plain' });
+    const downloadTxt = () => {
+        const blob = new Blob([asciiText], { type: "text/plain" });
         const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
+        const a = document.createElement("a");
         a.href = url;
         a.download = `ascii-art-${Date.now()}.txt`;
-        document.body.appendChild(a);
         a.click();
-        document.body.removeChild(a);
         URL.revokeObjectURL(url);
     };
 
-    const downloadBWImage = () => {
-        if (!bwImageSrc) return;
-
-        const a = document.createElement('a');
-        a.href = bwImageSrc;
-        a.download = `bw-image-${Date.now()}.png`;
-        document.body.appendChild(a);
+    const downloadPng = () => {
+        if (!asciiText) return;
+        const dataUrl = generateAsciiPng(asciiText, {
+            width,
+            height: asciiText.split("\n").length,
+            mode: "mono",
+            color: style === "color" ? "#ffffff" : cfg.color || "#ffffff",
+        });
+        const a = document.createElement("a");
+        a.href = dataUrl;
+        a.download = `ascii-art-${Date.now()}.png`;
         a.click();
-        document.body.removeChild(a);
     };
 
-    const triggerFileInput = () => {
-        fileInputRef.current?.click();
-    };
+    const triggerFileInput = () => fileInputRef.current?.click();
 
     return (
         <div className="ascii-box p-6 space-y-6">
-            <div className="flex items-center justify-between">
-                <h2 className="ascii-highlight text-lg font-bold">Image to ASCII Converter</h2>
-                <div className="flex gap-2">
-                    <input
-                        type="file"
-                        ref={fileInputRef}
-                        onChange={handleFileChange}
-                        accept="image/*"
-                        className="hidden"
-                    />
-                    <Button
-                        variant="outline"
-                        onClick={triggerFileInput}
-                        className="ascii-button border-ascii-border hover:bg-ascii-highlight hover:text-black"
-                    >
-                        <Upload className="w-4 h-4 mr-2" />
-                        {imageSrc ? "Change Image" : "Upload Image"}
-                    </Button>
-                </div>
+            <div className="flex items-center justify-between flex-wrap gap-2">
+                <h2 className="ascii-highlight text-lg font-bold">Photo → CRT ASCII</h2>
+                <input
+                    type="file"
+                    ref={fileInputRef}
+                    onChange={handleFileChange}
+                    accept="image/*"
+                    className="hidden"
+                />
+                <Button
+                    variant="outline"
+                    onClick={triggerFileInput}
+                    className="ascii-button border-ascii-border hover:bg-ascii-highlight hover:text-black"
+                >
+                    <Upload className="w-4 h-4 mr-2" />
+                    {imageSrc ? "Change Image" : "Upload Image"}
+                </Button>
             </div>
+
+            {!imageSrc && (
+                <div
+                    className="border-2 border-dashed border-ascii-border p-12 text-center cursor-pointer hover:bg-ascii-highlight/5 transition-colors"
+                    onClick={triggerFileInput}
+                >
+                    <div className="ascii-dim mb-2">Drop an image here or click to upload</div>
+                    <div className="text-xs text-muted-foreground">Renders it as a glowing CRT-terminal portrait</div>
+                </div>
+            )}
 
             {imageSrc && (
                 <div className="space-y-4">
-                    {/* Black & White Toggle */}
-                    <div className="flex items-center justify-between bg-black/20 p-4 rounded border border-ascii-border">
-                        <div className="flex items-center gap-3">
-                            <Switch
-                                checked={blackAndWhite}
-                                onCheckedChange={setBlackAndWhite}
-                                className="data-[state=checked]:bg-ascii-highlight"
-                            />
-                            <label className="text-sm ascii-text cursor-pointer" onClick={() => setBlackAndWhite(!blackAndWhite)}>
-                                Black & White Mode
-                            </label>
-                        </div>
-                        {blackAndWhite && (
-                            <span className="text-xs ascii-dim">Using optimized B&W characters</span>
-                        )}
+                    {/* Style selector */}
+                    <div className="flex flex-wrap gap-2">
+                        {(Object.keys(STYLE_CONFIG) as PhosphorStyle[]).map((key) => {
+                            const s = STYLE_CONFIG[key];
+                            return (
+                                <button
+                                    key={key}
+                                    onClick={() => setStyle(key)}
+                                    className={cn(
+                                        "flex items-center gap-2 px-3 py-1.5 text-xs border rounded transition-colors",
+                                        style === key
+                                            ? "border-ascii-highlight bg-ascii-highlight/10 ascii-highlight"
+                                            : "border-ascii-border ascii-dim hover:ascii-text"
+                                    )}
+                                >
+                                    <span
+                                        className="w-3 h-3 rounded-full inline-block border border-black/40"
+                                        style={{ background: s.swatch }}
+                                    />
+                                    {s.label}
+                                </button>
+                            );
+                        })}
                     </div>
 
-                    {/* Settings */}
+                    {/* Sliders */}
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4 bg-black/20 p-4 rounded border border-ascii-border">
                         <div className="space-y-2">
                             <div className="flex justify-between">
@@ -212,119 +192,88 @@ export default function ImageToAsciiConverter() {
                             </div>
                             <Slider
                                 value={[width]}
-                                min={20}
-                                max={200}
-                                step={1}
-                                onValueChange={(val) => setWidth(val[0])}
-                                className="w-full"
+                                min={60}
+                                max={220}
+                                step={5}
+                                onValueChange={(v) => setWidth(v[0])}
                             />
                         </div>
                         <div className="space-y-2">
                             <div className="flex justify-between">
                                 <label className="text-xs ascii-dim">Contrast</label>
-                                <span className="text-xs ascii-highlight">{contrast}</span>
+                                <span className="text-xs ascii-highlight">{contrast.toFixed(1)}x</span>
                             </div>
                             <Slider
                                 value={[contrast]}
-                                min={-100}
-                                max={100}
-                                step={10}
-                                onValueChange={(val) => setContrast(val[0])}
-                                className="w-full"
+                                min={0.6}
+                                max={3.0}
+                                step={0.1}
+                                onValueChange={(v) => setContrast(v[0])}
                             />
                         </div>
                     </div>
 
-                    {/* Preview Grid */}
-                    {blackAndWhite && bwImageSrc && (
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                            <div className="space-y-2">
-                                <div className="flex justify-between items-center">
-                                    <label className="text-xs ascii-highlight">B&W Preview</label>
-                                    <Button
-                                        variant="ghost"
-                                        size="sm"
-                                        onClick={downloadBWImage}
-                                        className="h-7 text-xs hover:bg-ascii-highlight hover:text-black"
-                                    >
-                                        <Download className="w-3 h-3 mr-1" />
-                                        Download PNG
-                                    </Button>
-                                </div>
-                                <div className="border border-ascii-border bg-black/40 p-2 flex justify-center items-center min-h-[200px]">
-                                    <img src={bwImageSrc} alt="B&W Preview" className="max-w-full max-h-[300px] object-contain" />
-                                </div>
-                            </div>
-                            <div className="space-y-2">
-                                <div className="flex justify-between items-center">
-                                    <label className="text-xs ascii-highlight">ASCII Output</label>
-                                    <div className="flex gap-1">
-                                        <Button
-                                            variant="ghost"
-                                            size="sm"
-                                            onClick={copyToClipboard}
-                                            className="h-7 text-xs hover:bg-ascii-highlight hover:text-black"
-                                        >
-                                            {copied ? <Check className="w-3 h-3 mr-1" /> : <Copy className="w-3 h-3 mr-1" />}
-                                            Copy
-                                        </Button>
-                                        <Button
-                                            variant="ghost"
-                                            size="sm"
-                                            onClick={downloadAsciiArt}
-                                            className="h-7 text-xs hover:bg-ascii-highlight hover:text-black"
-                                        >
-                                            <Download className="w-3 h-3 mr-1" />
-                                            Download TXT
-                                        </Button>
-                                    </div>
-                                </div>
-                                <pre className="text-black bg-white text-[6px] leading-[6px] overflow-auto p-4 border border-gray-300 min-h-[200px] max-h-[300px] font-mono whitespace-pre">
-                                    {isProcessing ? 'Converting...' : asciiArt}
-                                </pre>
-                            </div>
-                        </div>
-                    )}
-
-                    {/* ASCII Output (non-BW mode) */}
-                    {!blackAndWhite && (
-                        <div className="relative group">
-                            <div className="flex gap-2 absolute top-2 right-2 z-10">
-                                <Button
-                                    variant="ghost"
-                                    size="icon"
-                                    onClick={copyToClipboard}
-                                    className="opacity-50 group-hover:opacity-100 transition-opacity bg-black/50 hover:bg-ascii-highlight hover:text-black h-8 w-8"
-                                >
-                                    {copied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
-                                </Button>
-                                <Button
-                                    variant="ghost"
-                                    size="icon"
-                                    onClick={downloadAsciiArt}
-                                    className="opacity-50 group-hover:opacity-100 transition-opacity bg-black/50 hover:bg-ascii-highlight hover:text-black h-8 w-8"
-                                >
-                                    <Download className="w-4 h-4" />
-                                </Button>
-                            </div>
-                            <pre className="text-black bg-white text-[8px] leading-[8px] overflow-x-auto p-4 border border-gray-300 min-h-[200px] flex justify-center font-mono whitespace-pre">
-                                {isProcessing ? 'Converting...' : asciiArt}
-                            </pre>
-                        </div>
-                    )}
-                </div>
-            )}
-
-            {!imageSrc && (
-                <div
-                    className="border-2 border-dashed border-ascii-border p-12 text-center cursor-pointer hover:bg-ascii-highlight/5 transition-colors"
-                    onClick={triggerFileInput}
-                >
-                    <div className="ascii-dim mb-2">
-                        {isProcessing ? "Processing..." : "Drop an image here or click to upload"}
+                    {/* Toolbar */}
+                    <div className="flex justify-end gap-2">
+                        <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={copyToClipboard}
+                            className="h-7 text-xs hover:bg-ascii-highlight hover:text-black"
+                        >
+                            {copied ? <Check className="w-3 h-3 mr-1" /> : <Copy className="w-3 h-3 mr-1" />}
+                            Copy
+                        </Button>
+                        <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={downloadTxt}
+                            className="h-7 text-xs hover:bg-ascii-highlight hover:text-black"
+                        >
+                            <Download className="w-3 h-3 mr-1" />
+                            TXT
+                        </Button>
+                        <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={downloadPng}
+                            className="h-7 text-xs hover:bg-ascii-highlight hover:text-black"
+                        >
+                            <Download className="w-3 h-3 mr-1" />
+                            PNG
+                        </Button>
                     </div>
-                    <div className="text-xs text-muted-foreground">
-                        Supports JPG, PNG, GIF
+
+                    {/* CRT preview */}
+                    <div className="relative crt-glow bg-black rounded border border-ascii-border overflow-hidden">
+                        {isProcessing && (
+                            <div
+                                className="absolute inset-0 flex items-center justify-center text-xs z-20 bg-black/60"
+                                style={{ color: cfg.color || "#39ff14" }}
+                            >
+                                Converting…
+                            </div>
+                        )}
+                        <div className="overflow-auto max-h-[520px] p-3 flex justify-center">
+                            {style === "color" && asciiHtml ? (
+                                <div dangerouslySetInnerHTML={{ __html: sanitizeAsciiHtml(asciiHtml) }} />
+                            ) : (
+                                <pre
+                                    className="font-mono whitespace-pre"
+                                    style={{
+                                        color: cfg.color,
+                                        textShadow: cfg.glow,
+                                        fontSize: "7px",
+                                        lineHeight: "7px",
+                                        margin: 0,
+                                    }}
+                                >
+                                    {asciiText}
+                                </pre>
+                            )}
+                        </div>
+                        {/* Scanline overlay sits on top of the text */}
+                        <div className="scanlines absolute inset-0 pointer-events-none z-10" />
                     </div>
                 </div>
             )}

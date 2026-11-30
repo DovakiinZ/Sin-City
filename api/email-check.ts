@@ -1,9 +1,9 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { createHash } from 'node:crypto';
 import { promises as dns } from 'node:dns';
-import { applyCors } from './lib/cors.js';
-import { allow } from './lib/rate-limit.js';
-import { getClientIP, hashIP } from './lib/ip-utils.js';
+import { applyCors } from '../lib/cors.js';
+import { allow } from '../lib/rate-limit.js';
+import { getClientIP, hashIP } from '../lib/ip-utils.js';
 
 // ============================================================
 // EMAIL INTELLIGENCE

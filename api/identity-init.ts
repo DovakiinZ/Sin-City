@@ -1,8 +1,8 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { randomBytes } from 'node:crypto';
 import { createClient } from '@supabase/supabase-js';
-import { getClientIP, hashIP } from './lib/ip-utils.js';
-import { applyCors } from './lib/cors.js';
+import { getClientIP, hashIP } from '../lib/ip-utils.js';
+import { applyCors } from '../lib/cors.js';
 import { lookupNetwork, toNetworkInfo } from '../lib/network.js';
 
 const supabaseUrl = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || '';

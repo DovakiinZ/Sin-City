@@ -9,7 +9,9 @@
       "Bash(wmic logicaldisk:*)",
       "Bash(curl *)",
       "Bash(Get-ChildItem -Path \"C:\\\\Users\\\\yaman\\\\Desktop\\\\Sin-City\" -Recurse -Force)",
-      "Bash(Select-Object FullName)"
+      "Bash(Select-Object FullName)",
+      "Bash(supabase --version)",
+      "Bash(supabase projects *)"
     ]
   }
 }

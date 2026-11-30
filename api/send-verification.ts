@@ -1,9 +1,9 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import crypto from 'node:crypto';
 import { createClient } from '@supabase/supabase-js';
-import { applyCors } from './lib/cors.js';
-import { allow, secureOtp } from './lib/rate-limit.js';
-import { getClientIP, hashIP } from './lib/ip-utils.js';
+import { applyCors } from '../lib/cors.js';
+import { allow, secureOtp } from '../lib/rate-limit.js';
+import { getClientIP, hashIP } from '../lib/ip-utils.js';
 
 // Initialize Supabase client
 const supabaseUrl = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || '';
@@ -78,7 +78,7 @@ async function sendEmail(to: string, otp: string): Promise<string | null> {
         });
 
         if (!response.ok) {
-            const error = await response.json();
+            const error = await response.json().catch(() => ({})) as { message?: string };
             console.error('Resend API error:', error);
             return `Resend error: ${error.message || JSON.stringify(error)}`;
         }

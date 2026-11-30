@@ -3,8 +3,12 @@
     "target": "ES2022",
     "module": "NodeNext",
     "moduleResolution": "NodeNext",
-    "lib": ["ES2023"],
-    "types": ["node"],
+    "lib": [
+      "ES2023"
+    ],
+    "types": [
+      "node"
+    ],
     "strict": true,
     "strictNullChecks": true,
     "noEmit": true,
@@ -17,9 +21,16 @@
   "include": [
     "api/verification.ts",
     "api/notifications-cron.ts",
-    "api/lib/ip-utils.ts",
     "api/guest-init.ts",
     "api/identity-init.ts",
+    "api/send-verification.ts",
+    "api/verify-code.ts",
+    "api/email-check.ts",
+    "api/music-metadata.ts",
+    "api/ascii.ts",
+    "lib/ip-utils.ts",
+    "lib/cors.ts",
+    "lib/rate-limit.ts",
     "lib/network.ts",
     "lib/verification-db.ts",
     "lib/verification-email.ts",

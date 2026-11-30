@@ -1,7 +1,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { getClientIP, hashIP, maskIP } from './lib/ip-utils.js';
-import { applyCors } from './lib/cors.js';
-import { allow } from './lib/rate-limit.js';
+import { getClientIP, hashIP, maskIP } from '../lib/ip-utils.js';
+import { applyCors } from '../lib/cors.js';
+import { allow } from '../lib/rate-limit.js';
 import { lookupNetwork, toNetworkInfo, type NetworkProfile } from '../lib/network.js';
 import { getServiceClient } from '../lib/verification-db.js';
 
