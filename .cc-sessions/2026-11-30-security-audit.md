@@ -201,15 +201,24 @@ whole-row grant; the app's only direct update is `{ read_at }` in
 changed: both are product decisions rather than defects.
 
 
+## Migrations applied (reported by Bassam, 2026-11-30)
+All three are in: `2026-11-30-security-hardening.sql`,
+`2026-11-30b-guest-upsert-reconcile.sql`, `2026-11-30c-second-pass-fixes.sql`.
+C1-C4, H1-H8, S1 and S2 are therefore closed.
+
+Caveat worth keeping: none of the DB state was verified from the session — there
+was no database access at any point, so every SQL fix is verified-by-design, not
+verified-in-place. The verification queries at the foot of each migration are the
+only evidence. If anything misbehaves, run those first; the ones that matter are
+`anon_can_update_settings = f`, `content = f / read_at = t`, and query (d)
+returning no rows.
+
 ## Still open / next session
-1. **Run `supabase/2026-11-30c-second-pass-fixes.sql`** — closes S1 and S2 above.
-   S1 is the significant one: until it runs, any visitor can disable the VPN gate
-   and switch anonymous posting on.
-2. **Smoke-test the anonymous-visitor path** — guest creation, the email gate,
+1. **Smoke-test the anonymous-visitor path** — guest creation, the email gate,
    and posting now all route through `guest_self_lookup` / `guest_self_upsert`,
    and `/api/identity-init` resolves identity server-side. This is the highest-risk
    regression surface of the whole pass.
-3. **`log_guest_security_v2`** still accepts client-supplied `p_ip_hash` / `p_vpn_detected` / `p_tor_detected` (`useGuestFingerprint.ts` ~line 468). Same class as H3; wants the same server-side treatment.
-4. **Rotate the Supabase service-role key and Resend key** as hygiene, since C3 meant the DB was effectively open.
-5. **Breaking upgrades deliberately not applied**: `react-router` 7 (remaining moderate open-redirect) and `zod` 4 (memory-exhaustion DoS).
-6. Consider Vercel WAF / BotID rate limiting in front of the public API routes.
+2. **`log_guest_security_v2`** still accepts client-supplied `p_ip_hash` / `p_vpn_detected` / `p_tor_detected` (`useGuestFingerprint.ts` ~line 468). Same class as H3; wants the same server-side treatment.
+3. **Rotate the Supabase service-role key and Resend key** as hygiene, since C3 meant the DB was effectively open.
+4. **Breaking upgrades deliberately not applied**: `react-router` 7 (remaining moderate open-redirect) and `zod` 4 (memory-exhaustion DoS).
+5. Consider Vercel WAF / BotID rate limiting in front of the public API routes.
