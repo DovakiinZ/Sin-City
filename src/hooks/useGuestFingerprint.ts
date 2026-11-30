@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { supabase } from '@/lib/supabase';
-import { getFirstTouch, getAudioFingerprint, getFontFingerprint, computeGeoMismatch, type FirstTouch } from '@/lib/tracking';
+import { getSessionTouch, getAudioFingerprint, getFontFingerprint, computeGeoMismatch } from '@/lib/tracking';
 
 interface DeviceInfo {
     userAgent: string;
@@ -354,13 +354,11 @@ export function useGuestFingerprint(): GuestFingerprintResult {
     const [guestData, setGuestData] = useState<GuestData | null>(null);
     const [isLoading, setIsLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
-    const [firstTouch, setFirstTouch] = useState<FirstTouch | null>(null);
 
     // Generate fingerprint on mount
     useEffect(() => {
         const init = async () => {
             try {
-                setFirstTouch(getFirstTouch());
                 const { fingerprint: fp, fingerprintLegacy: fpL, deviceInfo: di } = await generateFingerprint();
                 setFingerprint(fp);
                 setFingerprintLegacy(fpL);
@@ -426,11 +424,21 @@ export function useGuestFingerprint(): GuestFingerprintResult {
             );
             const emailIntel = email ? await fetchEmailIntel(email) : null;
 
+            // Traffic source of THIS visit. Stored on the guest and replaced on
+            // every later visit, so the admin always sees where they last came from.
+            const touch = getSessionTouch();
+            const isArrival = touch.source !== 'internal'; // a tab opened from the site itself is not one
+
             // Create-or-refresh through guest_self_upsert. The client no longer
-            // writes status / trust_score / post_count / verification_* or the
-            // network verdicts: those are server-owned. Previously the browser
-            // supplied all of them, so a visitor could set trust_score, clear a
-            // ban, or write their own verification_code_hash.
+            // writes status / trust_score / post_count / verification_* — those
+            // are server-owned, and a browser that could set them was able to
+            // raise its own trust_score, clear a ban, or plant a known
+            // verification_code_hash.
+            //
+            // The network columns (ip_hash, country, city, isp, vpn/tor) are
+            // written server-side too: /api/identity-init calls
+            // resolve_anon_identity with the IP it observed on the request, so
+            // they are no longer relayed through — and forgeable by — the client.
             const { data: upsertRows, error: upsertError } = await supabase
                 .rpc('guest_self_upsert', {
                     p_payload: {
@@ -439,9 +447,17 @@ export function useGuestFingerprint(): GuestFingerprintResult {
                         session_id: sessionId,
                         email: email || null,
                         device_info: deviceInfo,
-                        referrer: firstTouch?.referrer || null,
-                        landing_page: firstTouch?.landing_page || null,
-                        utm: firstTouch?.utm || {},
+                        geo_mismatch: geoMismatch,
+                        // Attribution: only overwrite on a real arrival, so an
+                        // internal tab open cannot blank out the known source.
+                        is_arrival: isArrival,
+                        referrer: isArrival ? (touch.referrer || null) : null,
+                        landing_page: touch.landing_page || null,
+                        utm: isArrival ? touch.utm : {},
+                        disposable_email_detected: emailIntel?.disposable ?? null,
+                        email_mx_valid: emailIntel?.mx_valid ?? null,
+                        gravatar_hash: emailIntel?.gravatar_hash ?? null,
+                        has_gravatar: emailIntel?.has_gravatar ?? null,
                     },
                 });
 
@@ -521,7 +537,7 @@ export function useGuestFingerprint(): GuestFingerprintResult {
         } finally {
             setIsLoading(false);
         }
-    }, [fingerprint, fingerprintLegacy, deviceInfo, firstTouch]);
+    }, [fingerprint, fingerprintLegacy, deviceInfo]);
 
     // Refresh guest data (useful after verification)
     const refreshGuestData = useCallback(async () => {

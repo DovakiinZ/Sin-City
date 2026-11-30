@@ -107,12 +107,51 @@ C2 / C3 / C4 are therefore closed. Not independently verified from here — no D
 or Vercel access in that session — so if anything behaves oddly, re-run the four
 verification queries at the bottom of the migration first.
 
+## Merge with origin/main (2026-11-30, after the audit)
+Local `main` turned out to be 5 commits behind `origin/main`, so the audit above
+ran against a tree from 2026-11-26. The upstream work (server-recorded IPs, VPN
+gate, admin-only network columns, traffic source) overlapped this pass in
+`guest-init.ts`, `identity-init.ts`, `ip-utils.ts` and `useGuestFingerprint.ts`.
+Resolved by taking upstream's refactor as the base — it moves onto the shared
+`api/lib/ip-utils` + `lib/network` modules and is the better structure — and
+re-applying the security changes on top:
+
+- `ip-utils.ts` auto-merged. Upstream had independently fixed the spoofable
+  header order (Vercel headers first, CDN headers last resort), which was one of
+  the medium findings; the fail-closed salt sits alongside it.
+- `identity-init.ts`: upstream's slimmer version still returned
+  `_identity_params`, so H3 was reintroduced upstream and re-fixed here. The
+  `_server_data` interface field is gone — its comment claimed "NEVER exposed to
+  client" while the handler spread it into the response.
+- `guest-init.ts`: kept upstream's VPN gate and server-side visit recording;
+  added the origin allowlist, a per-IP cap on the geo-lookup GET, and
+  production-gated `debug_ip`. The POST gate is deliberately *not* rate-limited —
+  it fails open by design and capping it could lock visitors out.
+- `useGuestFingerprint.ts`: `guest_self_upsert` now carries upstream's
+  per-visit traffic-source semantics (`getSessionTouch` / `isArrival`).
+- **Discovered**: `2026-11-26b` leaves `role` out of `profile_private_columns()`,
+  so `authenticated` kept column-level UPDATE on it. C2 was still open after that
+  migration; the trigger in the hardening migration is what actually closes it.
+  The two changes are complementary, not redundant.
+
+Also note the ordering mistake this exposed: the DB migration was applied before
+the client that depends on it shipped, which broke anonymous visitors in
+production until the deploy landed. For coupled DB/client changes, ship the code
+first.
+
 ## Still open / next session
-1. **Smoke-test the anonymous-visitor path** — guest creation, the email gate,
+1. **Run `supabase/2026-11-30b-guest-upsert-reconcile.sql`** — restores the
+   column-scoped SELECT grant on `guests` that the hardening migration's
+   whole-table `GRANT SELECT` overwrote (RLS meant nothing was exposed, but the
+   column restriction should not have been dropped), and teaches
+   `guest_self_upsert` about `geo_mismatch` / referrer / landing_page / utm and
+   the email-intel flags, which otherwise stopped being written once the client
+   left the table.
+2. **Smoke-test the anonymous-visitor path** — guest creation, the email gate,
    and posting now all route through `guest_self_lookup` / `guest_self_upsert`,
    and `/api/identity-init` resolves identity server-side. This is the highest-risk
    regression surface of the whole pass.
-2. **`log_guest_security_v2`** still accepts client-supplied `p_ip_hash` / `p_vpn_detected` / `p_tor_detected` (`useGuestFingerprint.ts` ~line 468). Same class as H3; wants the same server-side treatment.
-3. **Rotate the Supabase service-role key and Resend key** as hygiene, since C3 meant the DB was effectively open.
-4. **Breaking upgrades deliberately not applied**: `react-router` 7 (remaining moderate open-redirect) and `zod` 4 (memory-exhaustion DoS).
-5. Consider Vercel WAF / BotID rate limiting in front of the public API routes.
+3. **`log_guest_security_v2`** still accepts client-supplied `p_ip_hash` / `p_vpn_detected` / `p_tor_detected` (`useGuestFingerprint.ts` ~line 468). Same class as H3; wants the same server-side treatment.
+4. **Rotate the Supabase service-role key and Resend key** as hygiene, since C3 meant the DB was effectively open.
+5. **Breaking upgrades deliberately not applied**: `react-router` 7 (remaining moderate open-redirect) and `zod` 4 (memory-exhaustion DoS).
+6. Consider Vercel WAF / BotID rate limiting in front of the public API routes.
