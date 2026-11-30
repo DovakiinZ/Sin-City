@@ -198,16 +198,13 @@ function GifPicker({ onSelect }: { onSelect: (url: string, id: string) => void }
     const [query, setQuery] = useState("");
     const [gifs, setGifs] = useState<{ id: string; images: { fixed_height: { url: string } } }[]>([]);
     const [loading, setLoading] = useState(false);
-    const API_KEY = import.meta.env.VITE_GIPHY_API_KEY;
-
     const fetchGifs = async (searchQuery?: string) => {
-        if (!API_KEY) return;
-
         setLoading(true);
         try {
+            // Proxied through /api/giphy so the key stays server-side.
             const endpoint = searchQuery
-                ? `https://api.giphy.com/v1/gifs/search?api_key=${API_KEY}&q=${encodeURIComponent(searchQuery)}&limit=20`
-                : `https://api.giphy.com/v1/gifs/trending?api_key=${API_KEY}&limit=20`;
+                ? `/api/giphy?q=${encodeURIComponent(searchQuery)}&limit=20`
+                : `/api/giphy?limit=20`;
 
             const res = await fetch(endpoint);
             const data = await res.json();
@@ -230,14 +227,6 @@ function GifPicker({ onSelect }: { onSelect: (url: string, id: string) => void }
         return () => clearTimeout(timer);
     }, [query]);
 
-    if (!API_KEY) {
-        return (
-            <div className="p-6 text-center">
-                <p className="text-gray-500 text-sm">API Key Missing</p>
-                <p className="text-gray-600 text-xs mt-1">Add VITE_GIPHY_API_KEY to .env</p>
-            </div>
-        );
-    }
 
     return (
         <div className="p-3">

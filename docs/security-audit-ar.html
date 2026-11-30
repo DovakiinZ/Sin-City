@@ -1,0 +1,932 @@
+<!doctype html>
+<html dir="rtl" lang="ar">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>سجل التدقيق الأمني — Sin City</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Noto+Naskh+Arabic:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
+
+<style>
+  /* ===== الرموز: لوحة فاتحة كاملة على :root ===== */
+  :root {
+    --paper:   #ECEFF1;
+    --card:    #F6F8F9;
+    --ink:     #16202A;
+    --ink-soft:#4A5A68;
+    --rule:    #BFC8D0;
+    --rule-fine:#D6DDE2;
+    --open:    #A33C2B;
+    --open-bg: #F7E8E4;
+    --closed:  #26685B;
+    --closed-bg:#E3EFEB;
+    --mark:    #2C4C7C;
+    --amber:   #B2772C;
+    --note-bg: #E4E9EE;
+
+    --f-display: "Noto Naskh Arabic", "Times New Roman", serif;
+    --f-body: "IBM Plex Sans Arabic", -apple-system, "Segoe UI", sans-serif;
+    --f-mono: "IBM Plex Mono", ui-monospace, Consolas, monospace;
+
+    --measure: 68ch;
+    --s1: .4rem; --s2: .75rem; --s3: 1.25rem; --s4: 2rem; --s5: 3.25rem; --s6: 5rem;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --paper:   #0F141A;
+      --card:    #151C23;
+      --ink:     #D7DEE5;
+      --ink-soft:#8C9BA8;
+      --rule:    #2A3540;
+      --rule-fine:#1E2832;
+      --open:    #D9705C;
+      --open-bg: #2A1B18;
+      --closed:  #5FA896;
+      --closed-bg:#14241F;
+      --mark:    #7EA3D6;
+      --amber:   #D4A05A;
+      --note-bg: #1A222B;
+    }
+  }
+
+  :root[data-theme="dark"] {
+    --paper:#0F141A; --card:#151C23; --ink:#D7DEE5; --ink-soft:#8C9BA8;
+    --rule:#2A3540; --rule-fine:#1E2832; --open:#D9705C; --open-bg:#2A1B18;
+    --closed:#5FA896; --closed-bg:#14241F; --mark:#7EA3D6; --amber:#D4A05A;
+    --note-bg:#1A222B;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+
+  body {
+    margin: 0;
+    background: var(--paper);
+    color: var(--ink);
+    font-family: var(--f-body);
+    font-size: 17px;
+    line-height: 1.85;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .sheet { max-width: 68rem; margin: 0 auto; padding: var(--s5) var(--s3) var(--s6); }
+
+  /* ===== الترويسة ===== */
+  .masthead { border-bottom: 2px solid var(--ink); padding-bottom: var(--s3); }
+  .eyebrow {
+    font-family: var(--f-mono);
+    font-size: .72rem; letter-spacing: .1em;
+    color: var(--ink-soft); margin: 0 0 var(--s2);
+  }
+  .masthead h1 {
+    font-family: var(--f-display); font-weight: 700;
+    font-size: clamp(2rem, 5.5vw, 3.2rem);
+    line-height: 1.35; margin: 0 0 var(--s2); text-wrap: balance;
+  }
+  .standfirst { max-width: var(--measure); font-size: 1.08rem; color: var(--ink-soft); margin: 0; }
+
+  .casefile {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+    gap: var(--s2) var(--s3); margin-top: var(--s3); padding-top: var(--s3);
+    border-top: 1px solid var(--rule-fine); font-size: .82rem;
+  }
+  .casefile div { display: flex; flex-direction: column; gap: 2px; }
+  .casefile .k {
+    font-family: var(--f-mono); font-size: .66rem;
+    letter-spacing: .06em; color: var(--ink-soft);
+  }
+  .casefile .v { color: var(--ink); }
+
+  /* ===== العناوين ===== */
+  section { margin-top: var(--s6); }
+  h2 {
+    font-family: var(--f-display); font-weight: 700;
+    font-size: clamp(1.5rem, 3vw, 2rem); line-height: 1.4;
+    margin: 0 0 var(--s2); padding-bottom: var(--s2);
+    border-bottom: 1px solid var(--rule); text-wrap: balance;
+  }
+  h3 {
+    font-family: var(--f-display); font-weight: 600;
+    font-size: 1.25rem; line-height: 1.5;
+    margin: 0 0 var(--s1); text-wrap: balance;
+  }
+  p { max-width: var(--measure); }
+  .lede { max-width: var(--measure); color: var(--ink-soft); margin-top: 0; }
+
+  /* ===== جدول الأرقام ===== */
+  .ledger {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+    gap: 1px; background: var(--rule-fine);
+    border: 1px solid var(--rule); margin-top: var(--s3);
+  }
+  .tally { background: var(--card); padding: var(--s3) var(--s3) var(--s2); }
+  .tally .label {
+    font-size: .76rem; color: var(--ink-soft);
+    display: block; margin-bottom: var(--s2); line-height: 1.5;
+  }
+  .tally .pair {
+    display: flex; align-items: baseline; gap: .55rem;
+    font-family: var(--f-mono); font-variant-numeric: tabular-nums;
+  }
+  .tally .was { font-size: 1.5rem; color: var(--open); text-decoration: line-through; text-decoration-thickness: 1.5px; }
+  .tally .arrow { color: var(--ink-soft); font-size: 1rem; }
+  .tally .now { font-size: 1.9rem; font-weight: 500; color: var(--closed); }
+  .tally .foot { display: block; font-size: .78rem; color: var(--ink-soft); margin-top: var(--s1); line-height: 1.6; }
+
+  /* ===== سجلات الملاحظات ===== */
+  .record {
+    border: 1px solid var(--rule);
+    border-inline-start: 4px solid var(--sev, var(--rule));
+    background: var(--card); padding: var(--s3); margin-top: var(--s3);
+  }
+  .record.crit { --sev: var(--open); }
+  .record.high { --sev: var(--amber); }
+  .record.med  { --sev: var(--mark); }
+  .record.low  { --sev: var(--ink-soft); }
+
+  .rechead { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s2); margin-bottom: var(--s2); }
+  .rid {
+    font-family: var(--f-mono); font-size: .8rem; font-weight: 500;
+    color: var(--sev, var(--ink)); border: 1px solid var(--sev, var(--rule));
+    padding: 1px .4rem; direction: ltr;
+  }
+  .sev { font-size: .78rem; color: var(--sev, var(--ink-soft)); }
+  .status {
+    margin-inline-start: auto; font-size: .76rem;
+    color: var(--closed); border: 1px solid var(--closed);
+    background: var(--closed-bg); padding: 1px .5rem; white-space: nowrap;
+  }
+  .status.noted { color: var(--ink-soft); border-color: var(--rule); background: transparent; }
+
+  .impact { margin: var(--s2) 0 0; }
+
+  /* ===== زوج الدليل: قبل / بعد ===== */
+  .pair-grid { display: grid; grid-template-columns: 1fr; gap: var(--s2); margin-top: var(--s3); }
+  @media (min-width: 54rem) { .pair-grid { grid-template-columns: 1fr 1fr; gap: var(--s3); } }
+
+  .ev { min-width: 0; margin: 0; }
+  .ev > figcaption {
+    font-size: .78rem; margin-bottom: var(--s1);
+    display: flex; gap: .45rem; align-items: baseline; flex-wrap: wrap;
+  }
+  .ev.before > figcaption { color: var(--open); }
+  .ev.after  > figcaption { color: var(--closed); }
+  .ev .path {
+    font-family: var(--f-mono); font-size: .68rem;
+    color: var(--ink-soft); direction: ltr; unicode-bidi: embed;
+  }
+  /* الشيفرة تبقى بالإنجليزية ومن اليسار إلى اليمين */
+  .ev pre {
+    margin: 0; padding: var(--s2) var(--s3);
+    font-family: var(--f-mono); font-size: .76rem; line-height: 1.7;
+    overflow-x: auto; white-space: pre; tab-size: 2;
+    direction: ltr; text-align: left;
+    border: 1px solid var(--rule-fine);
+  }
+  .ev.before pre { background: var(--open-bg); border-inline-start: 2px solid var(--open); }
+  .ev.after  pre { background: var(--closed-bg); border-inline-start: 2px solid var(--closed); }
+  .ev pre b { font-weight: 500; color: var(--open); }
+  .ev.after pre b { color: var(--closed); }
+  .ev pre i { font-style: normal; color: var(--ink-soft); }
+
+  .why {
+    margin-top: var(--s2); padding-inline-start: var(--s3);
+    border-inline-start: 2px solid var(--rule);
+    font-size: .96rem; color: var(--ink-soft); max-width: var(--measure);
+  }
+  .why strong { color: var(--ink); font-weight: 600; }
+
+  code.inl {
+    font-family: var(--f-mono); font-size: .84em;
+    background: var(--note-bg); padding: .5px .3rem;
+    direction: ltr; unicode-bidi: embed; display: inline-block;
+  }
+
+  /* ===== الأشكال ===== */
+  figure.fig { margin: var(--s4) 0 0; padding: var(--s3); border: 1px solid var(--rule); background: var(--card); }
+  figure.fig svg { display: block; max-width: 100%; height: auto; margin: 0 auto; }
+  figure.fig figcaption {
+    margin-top: var(--s2); padding-top: var(--s2);
+    border-top: 1px solid var(--rule-fine);
+    font-size: .92rem; color: var(--ink-soft); max-width: var(--measure);
+  }
+  .svg-scroll { overflow-x: auto; }
+  svg text { font-family: var(--f-body); font-size: 12px; fill: currentColor; }
+  svg .lbl { font-size: 11px; fill: var(--ink-soft); }
+  svg .box { fill: none; stroke: currentColor; stroke-width: 1.25; }
+  svg .flow { stroke: currentColor; stroke-width: 1.25; fill: none; }
+  svg .bad { stroke: var(--open); stroke-width: 2; fill: none; }
+  svg .good { stroke: var(--closed); stroke-width: 2; fill: none; }
+  svg .badtxt { fill: var(--open); font-size: 11px; }
+  svg .goodtxt { fill: var(--closed); font-size: 11px; }
+  svg .rls { fill: none; stroke: var(--mark); stroke-width: 1.25; stroke-dasharray: 5 4; }
+  svg .mono { font-family: var(--f-mono); font-size: 11px; }
+
+  /* ===== ملاحظات ===== */
+  .note {
+    margin-top: var(--s3); padding: var(--s3);
+    background: var(--note-bg); border-inline-start: 3px solid var(--mark);
+    max-width: var(--measure);
+  }
+  .note p:last-child { margin-bottom: 0; }
+  .note .tag { font-size: .76rem; color: var(--mark); display: block; margin-bottom: var(--s1); }
+
+  ul.tight { max-width: var(--measure); padding-inline-start: 1.3rem; }
+  ul.tight li { margin-bottom: var(--s2); }
+
+  /* ===== الخط الزمني ===== */
+  ol.tl { list-style: none; counter-reset: step; padding: 0; margin: var(--s3) 0 0; max-width: 56rem; }
+  ol.tl li {
+    counter-increment: step; display: grid;
+    grid-template-columns: 2.4rem 1fr; gap: var(--s3);
+    padding: var(--s2) 0; border-top: 1px solid var(--rule-fine);
+  }
+  ol.tl li::before {
+    content: counter(step); font-family: var(--f-mono);
+    font-size: .8rem; color: var(--ink-soft); padding-top: .35rem;
+  }
+  ol.tl li.flag { background: var(--open-bg); }
+  ol.tl li.flag::before { color: var(--open); }
+  ol.tl p { margin: .15rem 0 0; font-size: .95rem; color: var(--ink-soft); }
+
+  footer.colophon {
+    margin-top: var(--s6); padding-top: var(--s3);
+    border-top: 2px solid var(--ink);
+    font-size: .88rem; color: var(--ink-soft);
+  }
+  footer.colophon p { max-width: var(--measure); }
+
+  a { color: var(--mark); text-underline-offset: 2px; }
+  a:focus-visible { outline: 2px solid var(--mark); outline-offset: 2px; }
+
+  @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+
+  @media print {
+    body { background: #fff; color: #000; }
+    .record, .tally, figure.fig { break-inside: avoid; }
+  }
+</style>
+</head>
+<body>
+
+<div class="sheet">
+
+  <header class="masthead">
+    <p class="eyebrow">سجل تدقيق أمني · مرحلتان</p>
+    <h1>‏Sin City: قبل وبعد</h1>
+    <p class="standfirst">أربع عشرة ثغرة في واجهات الخدمة، وطبقة التصاريح في Supabase، وواجهة المستخدم، وشجرة الحِزم — كل واحدة معروضة بالشيفرة التي كانت موجودة فعلاً، إلى جانب الشيفرة التي حلّت مكانها.</p>
+
+    <div class="casefile">
+      <div><span class="k">الموقع</span><span class="v" dir="ltr">cicada.city</span></div>
+      <div><span class="k">التاريخ</span><span class="v" dir="ltr">2026-11-30</span></div>
+      <div><span class="k">المنهج</span><span class="v">صندوق أبيض، المصدر كاملاً</span></div>
+      <div><span class="k">النطاق</span><span class="v">١١ دالة · ١٠٤ ملف SQL · الواجهة · الحِزم</span></div>
+      <div><span class="k">الإيداعات</span><span class="v">٧ على <span dir="ltr">main</span></span></div>
+      <div><span class="k">التحقّق</span><span class="v">الشيفرة: نعم · قاعدة البيانات: بالتصميم</span></div>
+    </div>
+  </header>
+
+  <section>
+    <h2>الأرقام</h2>
+    <p class="lede">كل رقم أدناه مأخوذ من أمر نُفِّذ على المستودع قبل وبعد. الرقم المشطوب هو الحالة عند الإيداع <code class="inl">862dcf0</code>، والرقم المجاور له هو الحالة الآن.</p>
+
+    <div class="ledger">
+      <div class="tally">
+        <span class="label">ثغرات حرجة</span>
+        <span class="pair"><span class="was">4</span><span class="arrow">←</span><span class="now">0</span></span>
+        <span class="foot">XSS، تصعيد صلاحيات، جداول هوية مفتوحة، حذف تخزين مفتوح</span>
+      </div>
+      <div class="tally">
+        <span class="label">ثغرات عالية الخطورة</span>
+        <span class="pair"><span class="was">8</span><span class="arrow">←</span><span class="now">0</span></span>
+        <span class="foot">مُرحِّل بريد، تزييف، تشفير ضعيف، ترويسات، حِزم</span>
+      </div>
+      <div class="tally">
+        <span class="label">ثغرات المرحلة الثانية</span>
+        <span class="pair"><span class="was">2</span><span class="arrow">←</span><span class="now">0</span></span>
+        <span class="foot">لم تُكتشف إلا بعد مراجعة الشيفرة الأحدث</span>
+      </div>
+      <div class="tally">
+        <span class="label">أدوات تنقية HTML في المستودع</span>
+        <span class="pair"><span class="was">0</span><span class="arrow">←</span><span class="now">1</span></span>
+        <span class="foot">لم يكن هناك أي حاجز بين المحتوى المخزَّن والمتصفح</span>
+      </div>
+      <div class="tally">
+        <span class="label">نقاط نهاية بـ <code class="inl">Allow-Origin: *</code></span>
+        <span class="pair"><span class="was">7</span><span class="arrow">←</span><span class="now">0</span></span>
+        <span class="foot">أصبحت قائمة سماح بالنطاقات</span>
+      </div>
+      <div class="tally">
+        <span class="label">دوال بـ <code class="inl">search_path</code> غير مثبَّت</span>
+        <span class="pair"><span class="was">116</span><span class="arrow">←</span><span class="now">0</span></span>
+        <span class="foot"><code class="inl">SECURITY DEFINER</code> في مخطط <code class="inl">public</code></span>
+      </div>
+      <div class="tally">
+        <span class="label">جداول بلا أمان مستوى الصفوف</span>
+        <span class="pair"><span class="was">3</span><span class="arrow">←</span><span class="now">0</span></span>
+        <span class="foot">اثنان في المرحلة الأولى، وواحد في الثانية</span>
+      </div>
+      <div class="tally">
+        <span class="label">تحذيرات أمنية في حِزم الإنتاج</span>
+        <span class="pair"><span class="was">20</span><span class="arrow">←</span><span class="now">3</span></span>
+        <span class="foot">الثلاثة المتبقية تحتاج ترقيات كاسرة للتوافق</span>
+      </div>
+      <div class="tally">
+        <span class="label">الاختبارات الآلية</span>
+        <span class="pair"><span class="was">32</span><span class="arrow">←</span><span class="now">62</span></span>
+        <span class="foot">منها ١١ اختبارًا يُعيد تنفيذ حِمولات XSS حقيقية</span>
+      </div>
+    </div>
+
+    <div class="note">
+      <span class="tag">بخصوص كلمة «صور»</span>
+      <p>لا توجد هنا لقطات شاشة، لأن لقطة الشاشة لصفحة تعمل بشكل طبيعي لا تُظهر خللاً في التصاريح — فالموقع كان يبدو سليمًا تمامًا وكل هذه الثغرات مفتوحة. ما ترسمه الأشكال الثلاثة أدناه هو <em>الآلية</em>: إلى أين كان الطلب يذهب، وأي تحقُّق كان يتجاوزه، وأي سهم اختفى بعد الإصلاح.</p>
+    </div>
+  </section>
+
+  <section>
+    <h2>حرجة</h2>
+    <p class="lede">أربع ثغرات أعطت كل واحدة منها زائرًا عاديًا صلاحيةً ما كان ينبغي أن يملكها قط. الأربع مُغلقة الآن.</p>
+
+    <article class="record crit">
+      <div class="rechead">
+        <span class="rid">C1</span>
+        <span class="sev">حرجة · XSS مُخزَّنة</span>
+        <span class="status">مُغلقة ومُختبرة</span>
+      </div>
+      <h3>أي منشور كان قادرًا على تنفيذ شيفرة في متصفح كل قارئ</h3>
+      <p class="impact">تُخزَّن المنشورات كـ HTML خام وتُعرض عبر <code class="inl">dangerouslySetInnerHTML</code>، ولم تكن هناك أي أداة تنقية في المستودع كله. والأهم أن المحتوى يمرّ أولاً عبر <code class="inl">decodeHtml()</code> التي <em>تفكّ</em> ترميز الكيانات في طريقها إلى المتصفح. والنشر المجهول مُتاح، فأي شخص كان يستطيع زرع الحِمولة؛ ورموز جلسة Supabase محفوظة في <code class="inl">localStorage</code>، فكل من قرأ ذلك المنشور كان يعني استيلاءً على حسابه — بما في ذلك المدراء.</p>
+
+      <div class="pair-grid">
+        <figure class="ev before">
+          <figcaption>قبل <span class="path">src/components/PostCard.tsx:493</span></figcaption>
+<pre>dangerouslySetInnerHTML={{
+  __html: <b>decodeHtml(post.content)</b>
+}}</pre>
+        </figure>
+        <figure class="ev after">
+          <figcaption>بعد <span class="path">src/components/PostCard.tsx:494</span></figcaption>
+<pre>dangerouslySetInnerHTML={{
+  __html: <b>sanitizeRichText(</b>decodeHtml(post.content)<b>)</b>
+}}</pre>
+        </figure>
+      </div>
+
+      <p class="why"><strong>لماذا لم يكن الترميز عند الحفظ ليحلّ المشكلة؟</strong> لأن <code class="inl">decodeHtml</code> تُنشئ عنصر <span dir="ltr">textarea</span> وتقرأ <code class="inl">.value</code>، وهذا يعكس ترميز الكيانات بحكم التصميم. أي حماية تُطبَّق لحظة كتابة المنشور كانت تُلغى لحظة قراءته. لذلك يجب أن تقع أداة التنقية على جانب <em>الإخراج</em>، وهذا سبب أن <code class="inl">src/lib/sanitize.ts</code> هو الآن الطريق الوحيد المعتمد إلى تلك الواجهة.</p>
+
+      <figure class="fig">
+        <div class="svg-scroll">
+          <svg viewBox="0 0 880 230" role="img" aria-label="قبل: المحتوى المخزَّن يمر عبر decodeHtml مباشرة إلى innerHTML فيُنفَّذ ويصل إلى رمز الجلسة في localStorage. بعد: أداة التنقية تقع بين فكّ الترميز وinnerHTML، وسهم التنفيذ اختفى.">
+            <defs>
+              <marker id="aC" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <polygon points="0,1 9,5 0,9" fill="currentColor"/>
+              </marker>
+              <marker id="aBad" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <polygon points="0,1 9,5 0,9" fill="var(--open)"/>
+              </marker>
+              <marker id="aGood" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <polygon points="0,1 9,5 0,9" fill="var(--closed)"/>
+              </marker>
+            </defs>
+
+            <text x="0" y="14" class="badtxt">قبل</text>
+            <rect class="box" x="0" y="28" width="155" height="48"/>
+            <text x="77" y="48" text-anchor="middle">منشور مخزَّن</text>
+            <text x="77" y="66" text-anchor="middle" class="lbl">كتبه المهاجم</text>
+
+            <line class="flow" x1="155" y1="52" x2="227" y2="52" marker-end="url(#aC)"/>
+            <rect class="box" x="231" y="28" width="155" height="48"/>
+            <text x="308" y="48" text-anchor="middle" class="mono">decodeHtml()</text>
+            <text x="308" y="66" text-anchor="middle" class="lbl">يفكّ ترميز الكيانات</text>
+
+            <line class="bad" x1="386" y1="52" x2="458" y2="52" marker-end="url(#aBad)"/>
+            <text x="422" y="42" text-anchor="middle" class="badtxt">شيفرة حيّة</text>
+            <rect class="box" x="462" y="28" width="155" height="48"/>
+            <text x="539" y="48" text-anchor="middle" class="mono">innerHTML</text>
+            <text x="539" y="66" text-anchor="middle" class="lbl">تُنفَّذ الشيفرة</text>
+
+            <line class="bad" x1="617" y1="52" x2="689" y2="52" marker-end="url(#aBad)"/>
+            <rect class="box" x="693" y="28" width="187" height="48" stroke="var(--open)"/>
+            <text x="786" y="48" text-anchor="middle" class="mono">localStorage</text>
+            <text x="786" y="66" text-anchor="middle" class="lbl">رمز الجلسة يتسرّب</text>
+
+            <line x1="0" y1="115" x2="880" y2="115" stroke="var(--rule)" stroke-width="1"/>
+
+            <text x="0" y="146" class="goodtxt">بعد</text>
+            <rect class="box" x="0" y="160" width="155" height="48"/>
+            <text x="77" y="180" text-anchor="middle">منشور مخزَّن</text>
+            <text x="77" y="198" text-anchor="middle" class="lbl">دون تغيير</text>
+
+            <line class="flow" x1="155" y1="184" x2="227" y2="184" marker-end="url(#aC)"/>
+            <rect class="box" x="231" y="160" width="155" height="48"/>
+            <text x="308" y="180" text-anchor="middle" class="mono">decodeHtml()</text>
+            <text x="308" y="198" text-anchor="middle" class="lbl">يفكّ ترميز الكيانات</text>
+
+            <line class="good" x1="386" y1="184" x2="458" y2="184" marker-end="url(#aGood)"/>
+            <rect class="box" x="462" y="160" width="155" height="48" stroke="var(--closed)"/>
+            <text x="539" y="180" text-anchor="middle" class="mono">sanitizeRichText</text>
+            <text x="539" y="198" text-anchor="middle" class="lbl">قائمة سماح، تُسقِط JS</text>
+
+            <line class="good" x1="617" y1="184" x2="689" y2="184" marker-end="url(#aGood)"/>
+            <rect class="box" x="693" y="160" width="187" height="48"/>
+            <text x="786" y="180" text-anchor="middle" class="mono">innerHTML</text>
+            <text x="786" y="198" text-anchor="middle" class="lbl">شيفرة خامدة فقط</text>
+          </svg>
+        </div>
+        <figcaption>أُدرج صندوق واحد، فاختفى السهم الذي كان يصل إلى <code class="inl">localStorage</code>. التنسيق والروابط والصور ما زالت تُعرض؛ أما <span dir="ltr">&lt;script&gt;</span> ومعالجات الأحداث المضمَّنة وروابط <code class="inl">javascript:</code> والإطارات وحِمولات SVG فلا.</figcaption>
+      </figure>
+    </article>
+
+    <article class="record crit">
+      <div class="rechead">
+        <span class="rid">C2</span>
+        <span class="sev">حرجة · تصعيد صلاحيات</span>
+        <span class="status">مُغلقة</span>
+      </div>
+      <h3>أي مستخدم مسجَّل كان يستطيع ترقية نفسه إلى مدير</h3>
+      <p class="impact">سياسة التعديل الذاتي على جدول <code class="inl">profiles</code> كانت تتحقق فقط من أنك تُعدِّل <em>صفّك أنت</em>. لكن العمود <code class="inl">role</code> موجود في ذلك الصف نفسه، وأمان مستوى الصفوف في Postgres لا يستطيع تقييد أعمدة مفردة. أمر <code class="inl">UPDATE</code> واحد كان يرقّي أي حساب إلى مدير، وهذا يفتح كل دوال الإدارة: بُرد المستخدمين، سجل العناوين الحقيقية، خريطة كشف الهوية، حجب العناوين، وإدارة الرسائل الخاصة.</p>
+
+      <div class="pair-grid">
+        <figure class="ev before">
+          <figcaption>قبل <span class="path">supabase/add-user-roles.sql:51</span></figcaption>
+<pre>CREATE POLICY "Users can update own profile"
+  ON public.profiles FOR UPDATE
+  USING (auth.uid() = id);
+<b>-- role في نفس الصف. لا شيء يحميه.</b></pre>
+        </figure>
+        <figure class="ev after">
+          <figcaption>بعد <span class="path">2026-11-30-security-hardening.sql</span></figcaption>
+<pre>IF NEW.role IS DISTINCT FROM OLD.role
+   AND NOT public.check_admin_access() THEN
+  <b>RAISE EXCEPTION
+    'role may only be changed by an administrator'</b>;
+END IF;</pre>
+        </figure>
+      </div>
+
+      <p class="why"><strong>الهجوم في سطر واحد:</strong> <code class="inl">update profiles set role='admin' where id = auth.uid()</code>. ولأن أمان مستوى الصفوف لا يعمل على مستوى الأعمدة، كان لا بدّ من نقل الحماية إلى مُشغِّل <code class="inl">BEFORE UPDATE</code>؛ ومُشغِّل ثانٍ يُثبِّت <code class="inl">role</code> على القيمة <code class="inl">'user'</code> عند الإدراج، فيُغلق المسار المقابل عبر مُشغِّل «أول مستخدم يصبح مديرًا».</p>
+
+      <div class="note">
+        <span class="tag">اكتُشف في المرحلة الثانية، ويستحق التوضيح</span>
+        <p>ترحيلك <code class="inl">2026-11-26b</code> أخفى الأعمدة الخاصة عبر تصاريح على مستوى الأعمدة — وهذا عمل جيد — لكن <code class="inl">role</code> لم يكن ضمن قائمته الخاصة، فبقي لدور <code class="inl">authenticated</code> تصريح <code class="inl">UPDATE</code> عليه. أي أن هذه الثغرة ظلّت مفتوحة بعد ذلك الترحيل. الإصلاحان يُكمّل أحدهما الآخر، وليسا تكرارًا.</p>
+      </div>
+    </article>
+
+    <article class="record crit">
+      <div class="rechead">
+        <span class="rid">C3</span>
+        <span class="sev">حرجة · خلل في التحكم بالوصول</span>
+        <span class="status">مُغلقة</span>
+      </div>
+      <h3>سياسة كُتبت للخادم كانت تُطبَّق على كل زائر مجهول</h3>
+      <p class="impact">ثلاثة جداول — <code class="inl">guests</code> و<code class="inl">identity_links</code> و<code class="inl">guest_user_map</code> — كان لكل منها سياسة باسم «Service can manage…»، ولم يكن في أي منها عبارة <code class="inl">TO</code>. والسياسة التي لا تحدّد <code class="inl">TO</code> تُطبَّق على <code class="inl">PUBLIC</code>، بينما دور <code class="inl">service_role</code> يتجاوز أمان مستوى الصفوف أصلاً ولم يكن بحاجة إلى سياسة إطلاقًا. أي أن الدور الوحيد الذي منحته هذه السياسات شيئًا هو <code class="inl">anon</code> — قراءةً وكتابةً كاملتين.</p>
+
+      <div class="pair-grid">
+        <figure class="ev before">
+          <figcaption>قبل <span class="path">guest-identity-full-migration.sql:105</span></figcaption>
+<pre>CREATE POLICY "Service can manage guests"
+  ON public.guests FOR ALL
+  <b>-- بلا TO == PUBLIC == anon</b>
+  USING (true)
+  WITH CHECK (true);</pre>
+        </figure>
+        <figure class="ev after">
+          <figcaption>بعد <span class="path">2026-11-30-security-hardening.sql</span></figcaption>
+<pre>DROP POLICY "Service can manage guests" ON public.guests;
+<b>REVOKE ALL ON public.guests FROM anon;</b>
+-- القراءة للمدراء فقط؛ والمتصفح يستخدم الآن
+-- guest_self_lookup / guest_self_upsert</pre>
+        </figure>
+      </div>
+
+      <p class="why"><strong>ما كانت تعنيه هذه الثغرة لمهاجم:</strong> قراءة بريد كل زائر وبصمة عنوانه وموقعه. وقراءة <code class="inl">guest_user_map</code> الذي يربط المعرّفات المجهولة بالحسابات الحقيقية — وهو الجدول الذي يُبطل وعد الخصوصية في المنصة بأكمله. وكتابة <code class="inl">verification_code_hash</code> بقيمة يختارها، فيتجاوز توثيق البريد كليًا. وتصفير <code class="inl">verification_attempts</code> لتعطيل حدّ المحاولات. وتعديل <code class="inl">status</code> و<code class="inl">trust_score</code> لرفع الحظر عن نفسه.</p>
+
+      <figure class="fig">
+        <div class="svg-scroll">
+          <svg viewBox="0 0 840 310" role="img" aria-label="قبل: المتصفح يصل إلى جدول guests مباشرة لأن السياسة بلا عبارة TO تُطبَّق على anon، بينما service_role يتجاوز أمان مستوى الصفوف أصلاً. بعد: صلاحية anon مسحوبة على الجدول ولا يصل إلا إلى دالتين ضيقتين تُعيدان صفًا واحدًا.">
+            <defs>
+              <marker id="bC" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <polygon points="0,1 9,5 0,9" fill="currentColor"/>
+              </marker>
+            </defs>
+
+            <text x="0" y="14" class="badtxt">قبل</text>
+
+            <rect class="box" x="0" y="28" width="136" height="44"/>
+            <text x="68" y="48" text-anchor="middle">المتصفح</text>
+            <text x="68" y="64" text-anchor="middle" class="lbl mono">anon</text>
+
+            <rect class="box" x="0" y="86" width="136" height="44"/>
+            <text x="68" y="106" text-anchor="middle">الخادم</text>
+            <text x="68" y="122" text-anchor="middle" class="lbl mono">service_role</text>
+
+            <rect class="rls" x="256" y="22" width="156" height="114"/>
+            <text x="334" y="42" text-anchor="middle" fill="var(--mark)">أمان الصفوف</text>
+            <text x="334" y="62" text-anchor="middle" class="lbl mono">USING (true)</text>
+            <text x="334" y="80" text-anchor="middle" class="lbl">يُطبَّق على PUBLIC</text>
+            <text x="334" y="102" text-anchor="middle" class="lbl">service_role</text>
+            <text x="334" y="120" text-anchor="middle" class="lbl">يتجاوزه كليًا</text>
+
+            <line class="bad" x1="136" y1="48" x2="252" y2="48" marker-end="url(#aBad)"/>
+            <text x="194" y="38" text-anchor="middle" class="badtxt">يَمرّ</text>
+            <line class="flow" x1="136" y1="108" x2="252" y2="108" marker-end="url(#bC)" stroke-dasharray="4 3"/>
+            <text x="194" y="126" text-anchor="middle" class="lbl">يتجاوز</text>
+
+            <line class="bad" x1="412" y1="79" x2="532" y2="79" marker-end="url(#aBad)"/>
+            <rect class="box" x="536" y="28" width="304" height="102" stroke="var(--open)"/>
+            <text x="688" y="52" text-anchor="middle" class="mono">guests · identity_links</text>
+            <text x="688" y="72" text-anchor="middle" class="mono">guest_user_map</text>
+            <text x="688" y="94" text-anchor="middle" class="lbl">بُرد، بصمات عناوين، بصمات أجهزة،</text>
+            <text x="688" y="112" text-anchor="middle" class="lbl">ربط الهوية المجهولة بالحساب، بصمات رموز التحقق</text>
+
+            <line x1="0" y1="162" x2="840" y2="162" stroke="var(--rule)" stroke-width="1"/>
+
+            <text x="0" y="192" class="goodtxt">بعد</text>
+
+            <rect class="box" x="0" y="204" width="136" height="44"/>
+            <text x="68" y="224" text-anchor="middle">المتصفح</text>
+            <text x="68" y="240" text-anchor="middle" class="lbl mono">anon</text>
+
+            <rect class="box" x="0" y="258" width="136" height="44"/>
+            <text x="68" y="278" text-anchor="middle">الخادم</text>
+            <text x="68" y="294" text-anchor="middle" class="lbl mono">service_role</text>
+
+            <line class="good" x1="136" y1="224" x2="252" y2="224" marker-end="url(#aGood)"/>
+            <rect class="box" x="256" y="204" width="156" height="44" stroke="var(--closed)"/>
+            <text x="334" y="222" text-anchor="middle" class="mono">guest_self_*</text>
+            <text x="334" y="240" text-anchor="middle" class="lbl">صف واحد، أعمدة محددة</text>
+
+            <line class="good" x1="412" y1="224" x2="532" y2="224" marker-end="url(#aGood)"/>
+            <line class="flow" x1="136" y1="280" x2="532" y2="280" marker-end="url(#bC)" stroke-dasharray="4 3"/>
+            <text x="334" y="298" text-anchor="middle" class="lbl">يكتب حالة الثقة وبيانات الشبكة</text>
+
+            <rect class="box" x="536" y="204" width="304" height="98"/>
+            <text x="688" y="230" text-anchor="middle">الجداول الثلاثة نفسها</text>
+            <text x="688" y="252" text-anchor="middle" class="lbl mono">REVOKE ALL FROM anon</text>
+            <text x="688" y="272" text-anchor="middle" class="lbl">سياسة قراءة للمدراء فقط</text>
+            <text x="688" y="290" text-anchor="middle" class="lbl">مُشغِّل حماية على الكتابة</text>
+          </svg>
+        </div>
+        <figcaption>السهم المباشر من المتصفح لم يُضيَّق، بل أُزيل. والزوّار المجهولون ما زالوا يعملون — إذ يصلون إلى دالتَي <code class="inl">SECURITY DEFINER</code> تُعيدان صفًا واحدًا بقائمة أعمدة ثابتة، بينما لا يكتب حالة الثقة وبيانات الشبكة إلا الخادم.</figcaption>
+      </figure>
+    </article>
+
+    <article class="record crit">
+      <div class="rechead">
+        <span class="rid">C4</span>
+        <span class="sev">حرجة · تدميرية</span>
+        <span class="status">مُغلقة</span>
+      </div>
+      <h3>أي شخص كان يستطيع حذف كل صور الموقع</h3>
+      <p class="impact">سياسة الحذف على حوض <code class="inl">post-images</code> كانت ممنوحة <code class="inl">TO public</code>، وشرطها الوحيد أن يكون الملف <em>داخل ذلك الحوض</em>. لم يكن هناك أي تحقُّق من الملكية على الإطلاق. وتعليقها نفسه كان يصفها بأنها «اختيارية».</p>
+
+      <div class="pair-grid">
+        <figure class="ev before">
+          <figcaption>قبل <span class="path">supabase/allow-guest-uploads.sql:28</span></figcaption>
+<pre>CREATE POLICY "Allow public deletes for own files"
+ON storage.objects FOR DELETE
+TO public
+USING (<b>bucket_id = 'post-images'</b>);
+<b>-- "own files" لا يُتحقَّق منها في أي مكان</b></pre>
+        </figure>
+        <figure class="ev after">
+          <figcaption>بعد <span class="path">2026-11-30-security-hardening.sql</span></figcaption>
+<pre>CREATE POLICY "post_images_delete_own"
+ON storage.objects FOR DELETE
+<b>TO authenticated</b>
+USING (bucket_id = 'post-images'
+  AND (<b>owner = auth.uid()</b>
+       OR public.check_admin_access()));</pre>
+        </figure>
+      </div>
+
+      <p class="why"><strong>وأُحكِم أيضًا:</strong> كان الحوضان يقبلان رفع أي نوع من الملفات وبأي حجم، ما يجعلهما قابلين للاستخدام كاستضافة ملفات مجانية على نطاق Supabase الخاص بك. أصبح لكل منهما قائمة سماح بأنواع الملفات وحدٌّ أقصى ١٠ ميغابايت. والرفع المجهول ما زال يعمل — فهذا من تصميمك.</p>
+    </article>
+  </section>
+
+  <section>
+    <h2>عالية الخطورة</h2>
+    <p class="lede">ثماني ثغرات، كلها مُغلقة. ثلاث منها معروضة بالتفصيل، والبقية مُلخَّصة لأن النمط واحد في كل مرة: شيء يُكلِّف مالاً، أو يحمي سرًّا، كان قابلاً للوصول بلا أي تحقُّق.</p>
+
+    <article class="record high">
+      <div class="rechead">
+        <span class="rid">H1</span>
+        <span class="sev">عالية · مُرحِّل بريد مفتوح</span>
+        <span class="status">مُغلقة</span>
+      </div>
+      <h3>أي شخص كان يستطيع إرسال بريد من نطاقك، إلى أي عنوان، بلا حدّ</h3>
+      <p class="impact">نقطة <code class="inl">/api/send-verification</code> لم يكن فيها توثيق، ولا حدّ لعدد الطلبات، وكانت CORS فيها مفتوحة بالكامل. والجزء الخفيّ: أن <code class="inl">guest_id</code> غير مطابق لأي صف كان يُحدِّث صفرًا من الصفوف <em>دون إرجاع خطأ</em> — فتُكمل الدالة وتُرسل البريد على أي حال. أي معرّف عشوائي مع أي عنوان كان يُنتج رسالة باسم Sin City، على حساب رصيدك في Resend، وبسمعة مُرسِلك.</p>
+
+      <div class="pair-grid">
+        <figure class="ev before">
+          <figcaption>قبل <span class="path">api/send-verification.ts</span></figcaption>
+<pre>const { guest_id, email } = req.body;
+if (!guest_id) return res.status(400)...
+<b>// لا توثيق، لا حدّ طلبات، لا تحقُّق من الوجود</b>
+await supabase.from('guests').update({...})
+  .eq('id', guest_id);   <b>// 0 صفوف، بلا خطأ</b>
+await sendEmail(email, otp);</pre>
+        </figure>
+        <figure class="ev after">
+          <figcaption>بعد <span class="path">api/send-verification.ts</span></figcaption>
+<pre><b>if (!UUID_RE.test(guest_id))</b> return ...
+<b>if (!await allow('…:ip', ipHash, 5, 3600_000))</b>
+  return res.status(429)...
+const { data: guest } = await supabase...maybeSingle();
+<b>if (!guest) return res.status(400)</b>  // يجب أن يوجد
+<b>if (cooldown || !await allow('…:guest', …))</b> 429</pre>
+        </figure>
+      </div>
+
+      <p class="why"><strong>ثلاثة حدود مستقلة الآن:</strong> ٥ رسائل لكل عنوان IP في الساعة، و٥ لكل زائر في اليوم، ومهلة ٦٠ ثانية بين رسالتين. ومُنظِّم الطلبات يفشل <em>إلى الإغلاق</em> — فإن لم يستطع الوصول إلى جدوله رفض الطلب، لأن البديل مُرحِّل بريد مفتوح. كما أن رسائل أخطاء قاعدة البيانات لم تعد تصل إلى العميل.</p>
+    </article>
+
+    <article class="record high">
+      <div class="rechead">
+        <span class="rid">H3</span>
+        <span class="sev">عالية · إشارات أمنية قابلة للتزييف</span>
+        <span class="status">مُغلقة</span>
+      </div>
+      <h3>كان الخادم يُعطي المتصفح الأجوبة، ثم يطلبها منه</h3>
+      <p class="impact">كانت <code class="inl">/api/identity-init</code> تحسب العنوان الحقيقي وبصمته ومُزوِّد الخدمة ونتيجة كشف VPN وTor — ثم تُعيد كل ذلك إلى المتصفح في <code class="inl">_identity_params</code>، ليُمرِّره المتصفح بدوره إلى دالة في قاعدة البيانات مسموح لـ <code class="inl">anon</code> باستدعائها. أي أن كل إشارة لمكافحة إساءة الاستخدام كانت تساوي ما يقوله العميل. بل إن كائن الاستجابة كان يحمل حقلاً مكتوبًا بجانبه «لا يُكشف للعميل أبدًا».</p>
+
+      <div class="pair-grid">
+        <figure class="ev before">
+          <figcaption>قبل <span class="path">src/hooks/useIdentity.ts:258</span></figcaption>
+<pre>supabase.rpc('resolve_anon_identity', {
+  p_ip_address: serverData?._identity_params?.p_ip_address,
+  <b>p_vpn_detected: …?.p_vpn_detected || false,</b>
+  <b>p_tor_detected: …?.p_tor_detected || false,</b>
+});  <b>// كلها قابلة للتعديل من أدوات المطوّر</b></pre>
+        </figure>
+        <figure class="ev after">
+          <figcaption>بعد <span class="path">api/identity-init.ts</span></figcaption>
+<pre>const sb = createClient(url, <b>serviceKey</b>);
+await sb.rpc('resolve_anon_identity', {
+  <b>p_ip_address: realIp,   // كما رُصد على الطلب</b>
+  p_vpn_detected: vpnDetected,
+});
+<b>// الدالة مسحوبة من anon و authenticated</b></pre>
+        </figure>
+      </div>
+
+      <p class="why"><strong>ماذا كان ذلك يُتيح؟</strong> اضبط <code class="inl">vpn_detected: false</code> فيتوقف حاجز VPN عن رؤيتك. واضبط <code class="inl">p_ip_address</code> على عنوان شخص آخر فيُنسَب نشاطك إليه في لوحة الإدارة. واختر <code class="inl">ip_hash</code> بنفسك فتتجاوز حدود الطلبات وحجب العناوين معًا. الدالة الآن مسحوبة من أدوار المتصفح كليًا، فلم يبقَ مسار يقبل قيمًا من العميل.</p>
+
+      <figure class="fig">
+        <div class="svg-scroll">
+          <svg viewBox="0 0 820 260" role="img" aria-label="قبل: الخادم يحسب النتائج ويُعيدها إلى المتصفح الذي يُمرِّرها إلى دالة قاعدة البيانات، فيستطيع تغييرها في الطريق. بعد: الخادم يستدعي الدالة بنفسه والمتصفح يتلقى النتيجة فقط.">
+            <text x="0" y="14" class="badtxt">قبل — الرحلة الدائرية هي الثغرة</text>
+
+            <rect class="box" x="0" y="30" width="146" height="46"/>
+            <text x="73" y="50" text-anchor="middle">الخادم</text>
+            <text x="73" y="68" text-anchor="middle" class="lbl">يحسب النتائج</text>
+
+            <line class="flow" x1="146" y1="53" x2="262" y2="53" marker-end="url(#bC)"/>
+            <text x="204" y="44" text-anchor="middle" class="lbl">يُسلِّمها</text>
+
+            <rect class="box" x="266" y="30" width="156" height="46" stroke="var(--open)"/>
+            <text x="344" y="50" text-anchor="middle">المتصفح</text>
+            <text x="344" y="68" text-anchor="middle" class="badtxt">يُعدِّل أي قيمة</text>
+
+            <line class="bad" x1="422" y1="53" x2="538" y2="53" marker-end="url(#aBad)"/>
+            <text x="480" y="44" text-anchor="middle" class="badtxt">يُعيدها</text>
+
+            <rect class="box" x="542" y="30" width="278" height="46"/>
+            <text x="681" y="50" text-anchor="middle" class="mono">resolve_anon_identity</text>
+            <text x="681" y="68" text-anchor="middle" class="lbl">متاحة لـ anon · تثق بالمُدخَل</text>
+
+            <text x="344" y="100" text-anchor="middle" class="badtxt mono">vpn_detected · ip_address · ip_hash</text>
+
+            <line x1="0" y1="130" x2="820" y2="130" stroke="var(--rule)" stroke-width="1"/>
+
+            <text x="0" y="160" class="goodtxt">بعد — قُطعت الدائرة</text>
+
+            <rect class="box" x="0" y="174" width="146" height="46"/>
+            <text x="73" y="194" text-anchor="middle">الخادم</text>
+            <text x="73" y="212" text-anchor="middle" class="lbl">يحسب النتائج</text>
+
+            <line class="good" x1="146" y1="197" x2="538" y2="197" marker-end="url(#aGood)"/>
+            <text x="342" y="188" text-anchor="middle" class="goodtxt">يستدعيها مباشرة بدور service_role</text>
+
+            <rect class="box" x="542" y="174" width="278" height="46" stroke="var(--closed)"/>
+            <text x="681" y="194" text-anchor="middle" class="mono">resolve_anon_identity</text>
+            <text x="681" y="212" text-anchor="middle" class="lbl">مسحوبة من anon</text>
+
+            <rect class="box" x="266" y="232" width="156" height="26"/>
+            <text x="344" y="249" text-anchor="middle" class="lbl">المتصفح — النتيجة فقط</text>
+            <line class="flow" x1="542" y1="220" x2="424" y2="242" marker-end="url(#bC)" stroke-dasharray="4 3"/>
+          </svg>
+        </div>
+        <figcaption>الإصلاح ليس تحقُّقًا أشدّ من القيم العائدة، بل حذف الساق التي كانت تسافر فيها عبر شيء يتحكّم به المهاجم.</figcaption>
+      </figure>
+    </article>
+
+    <article class="record high">
+      <div class="rechead">
+        <span class="rid">H5 · H6</span>
+        <span class="sev">عالية · تشفير ضعيف</span>
+        <span class="status">مُغلقة</span>
+      </div>
+      <h3>رموز تحقق قابلة للتخمين، وبصمات عناوين قابلة للعكس</h3>
+
+      <div class="pair-grid">
+        <figure class="ev before">
+          <figcaption>قبل <span class="path">lib/verification-state.ts</span></figcaption>
+<pre>return String(<b>Math.floor(100000 + Math.random() * 900000)</b>);
+
+<i>// lib/ip-utils.ts</i>
+const IP_SALT = process.env.IP_HASH_SALT
+  <b>|| 'sin-city-guest-salt-2024'</b>;</pre>
+        </figure>
+        <figure class="ev after">
+          <figcaption>بعد <span class="path">lib/verification-state.ts</span></figcaption>
+<pre>return String(<b>crypto.randomInt(100000, 1000000)</b>);
+
+<i>// lib/ip-utils.ts</i>
+const IP_SALT = process.env.IP_HASH_SALT <b>|| ''</b>;
+<b>if (!IP_SALT) throw new Error('IP_HASH_SALT is not configured')</b>;</pre>
+        </figure>
+      </div>
+
+      <p class="why"><strong>لماذا تُعرَض الثغرتان معًا؟</strong> لأن <code class="inl">Math.random()</code> مُولِّد ببذرة، ويمكن استرجاع حالته الداخلية من عدد قليل من النواتج المرصودة — وهذا في رمز لمرة واحدة يعني التنبؤ بالرمز التالي. أما قيمة الملح الاحتياطية فكانت نصًّا صريحًا في مستودع منشور على GitHub — ومع معرفة الملح يُمكن تجريب فضاء IPv4 بأكمله في ثوانٍ، فكل <code class="inl">ip_hash</code> مخزَّن كان قابلاً للعكس، وكان إخفاء الهوية شكليًا. والاثنان الآن يفشلان إلى الإغلاق بدل التدهور الصامت.</p>
+    </article>
+
+    <article class="record high">
+      <div class="rechead">
+        <span class="rid">H2 · H4 · H7 · H8</span>
+        <span class="sev">عالية · أربع أخرى بالنمط نفسه</span>
+        <span class="status">مُغلقة</span>
+      </div>
+      <ul class="tight">
+        <li><strong>H2 — تزييف الإشعارات وتحويلها إلى بريد.</strong> كان إدراج <code class="inl">notifications</code> بـ <code class="inl">WITH CHECK (true)</code> وبلا عبارة <code class="inl">TO</code>، فيستطيع أي شخص كتابة إشعار لأي مستخدم. وهذه الصفوف هي ما تُحوِّله المهمة المجدولة إلى بريد صادر، فصارت طريقًا ثانيًا لإرسال بريد إلى مستخدمين عشوائيين من نطاقك المُوثَّق. حُصر الإدراج الآن على المستخدمين الموثَّقين وأنواع قابلة للإسناد؛ أما المُشغِّلات التي تُنشئ الإشعارات بشكل مشروع فهي <code class="inl">SECURITY DEFINER</code> ولم تكن بحاجة إلى تلك السياسة أصلاً.</li>
+        <li><strong>H4 — ١١٦ دالة بـ <code class="inl">search_path</code> غير مثبَّت.</strong> دالة <code class="inl">SECURITY DEFINER</code> تحلّ أسماء الكائنات وفق مسار بحث <em>المُستدعي</em>، فمن يستطيع إنشاء كائن في مخطط على ذلك المسار يستطيع تظليل جدول تستخدمه الدالة وتشغيله بصلاحيات مالكها. ثُبِّتت كلها الآن على <code class="inl">public, pg_temp</code>، وسُحبت صلاحية <code class="inl">CREATE</code> على مخطط <code class="inl">public</code> من أدوار المتصفح.</li>
+        <li><strong>H7 — ٢٠ تحذيرًا أمنيًا في حِزم الإنتاج، والآن ٣.</strong> الأهم منها هنا كان <code class="inl">react-router-dom</code> (ثغرة XSS عبر إعادة توجيه مفتوحة)، و<code class="inl">@tiptap/core</code> حيث كانت <code class="inl">mergeAttributes()</code> تُحوِّل مفتاح <code class="inl">__proto__</code> إلى سمات DOM قابلة للتنفيذ — في تطبيق محرِّره هو TipTap نفسه. رُقِّيت الحزمتان، مع تثبيت ١٢ حزمة غير مباشرة. والثلاث الباقية تحتاج ترقيات كاسرة وتُركت لك.</li>
+        <li><strong>H8 — لا ترويسات أمنية على الإطلاق.</strong> لم يكن في <code class="inl">vercel.json</code> أي قسم <code class="inl">headers</code>، فلم يكن لثغرة C1 أي خط دفاع ثانٍ. الآن هناك سياسة CSP بلا <code class="inl">'unsafe-inline'</code> في <code class="inl">script-src</code> — وهذا لم يصبح ممكنًا إلا بعد إخراج سكربت Buffer المضمَّن المكرَّر من <code class="inl">index.html</code> — إضافة إلى HSTS ومنع التأطير و nosniff و Referrer-Policy و Permissions-Policy و COOP.</li>
+      </ul>
+    </article>
+  </section>
+
+  <section>
+    <h2>المرحلة الثانية</h2>
+    <p class="lede">كان التدقيق الأول يعمل على نسخة متأخرة بأربعة أيام، فلم يرَ العمل الأحدث على الشبكة وحاجز VPN ولا طبقة الرسائل الخاصة. ومراجعة هذه أظهرت ثغرتين إضافيتين، إحداهما خطيرة.</p>
+
+    <article class="record high">
+      <div class="rechead">
+        <span class="rid">S1</span>
+        <span class="sev">عالية · خلل في التحكم بالوصول</span>
+        <span class="status">مُغلقة</span>
+      </div>
+      <h3>مفاتيح أمان الموقع نفسها كانت قابلة للكتابة من الزوّار</h3>
+      <p class="impact">أُنشئ جدول <code class="inl">site_settings</code> بـ <code class="inl">CREATE TABLE IF NOT EXISTS</code> ولم يُؤمَّن قط — لا أمان صفوف ولا سياسات — فتركته التصاريح الافتراضية في Supabase قابلاً للكتابة من <code class="inl">anon</code>. وهو ليس جدول تفضيلات، بل مفتاح تصاريح على مستوى الموقع كله.</p>
+
+      <div class="pair-grid">
+        <figure class="ev before">
+          <figcaption>قبل <span class="path">2026-11-26-last-activity-vpn-gate.sql:222</span></figcaption>
+<pre>CREATE TABLE IF NOT EXISTS public.site_settings (
+    id TEXT PRIMARY KEY, value JSONB, …
+);
+<b>-- لا ENABLE ROW LEVEL SECURITY
+-- لا سياسات، لا REVOKE</b></pre>
+        </figure>
+        <figure class="ev after">
+          <figcaption>بعد <span class="path">2026-11-30c-second-pass-fixes.sql</span></figcaption>
+<pre><b>ALTER TABLE public.site_settings ENABLE ROW LEVEL SECURITY;</b>
+REVOKE ALL ON public.site_settings FROM anon, authenticated;
+GRANT SELECT ON public.site_settings TO anon, authenticated;
+CREATE POLICY "site_settings_update" … TO authenticated
+  USING (<b>public.check_admin_access()</b>) …</pre>
+        </figure>
+      </div>
+
+      <p class="why"><strong>حاجزان، وكلاهما قابل للقلب.</strong> ضبط <code class="inl">block_vpn</code> على <code class="inl">false</code> يُطفئ حاجز VPN. وضبط <code class="inl">allow_anonymous_posts</code> على <code class="inl">true</code> يُبطل وضع «المسجَّلين فقط» — لأن سياسة إدراج <code class="inl">posts</code> تستعلم هذا الجدول بالذات لتقرر ما إذا كان للزائر أن ينشر. ولهذا السبب تحديدًا بقي <code class="inl">SELECT</code> مفتوحًا لـ <code class="inl">anon</code>: فالاستعلام الفرعي داخل سياسة أمان الصفوف يُنفَّذ بصلاحيات المُستدعي نفسه، وتقييد القراءة كان سيُعطِّل النشر المجهول بصمت.</p>
+    </article>
+
+    <article class="record med">
+      <div class="rechead">
+        <span class="rid">S2</span>
+        <span class="sev">متوسطة · سلامة الرسائل</span>
+        <span class="status">مُغلقة</span>
+      </div>
+      <h3>كان أحد طرفَي المحادثة يستطيع تعديل رسائل الطرف الآخر</h3>
+      <p class="impact">اسم السياسة «Users can update read status» وتعليقها يقول إنها موجودة لإيصالات القراءة. لكن أمان مستوى الصفوف لا يُقيِّد الأعمدة، والشرط لم يكن يتحقق إلا من العضوية في المحادثة — فكانت عمليًا تصريح <code class="inl">UPDATE</code> على الصف بأكمله لكلا الطرفين.</p>
+
+      <div class="pair-grid">
+        <figure class="ev before">
+          <figcaption>قبل <span class="path">follow-requests-and-dm-gate.sql:410</span></figcaption>
+<pre>CREATE POLICY "Users can update read status"
+  ON public.session_messages FOR UPDATE
+  TO authenticated
+  USING (is_deleted = false AND EXISTS (…participant…))
+<b>-- content, gif_url, voice_url, sender_id: كلها قابلة للكتابة</b></pre>
+        </figure>
+        <figure class="ev after">
+          <figcaption>بعد <span class="path">2026-11-30c-second-pass-fixes.sql</span></figcaption>
+<pre>REVOKE UPDATE ON public.session_messages
+  FROM anon, authenticated;
+<b>GRANT UPDATE (read_at)</b> ON public.session_messages
+  TO authenticated;
+<b>-- الإيصال فقط، ولا شيء غيره</b></pre>
+        </figure>
+      </div>
+
+      <p class="why"><strong>الحدّ الأخطر كان <code class="inl">sender_id</code>.</strong> فلأن لا شيء كان يُقيِّده، كان بإمكان أحد الطرفين ضبطه على <em>الطرف الآخر</em> — أي تلفيق رسالة كأن ذلك الشخص أرسلها، مخزَّنة على الخادم ومرئية للطرفين. العمود <code class="inl">is_deleted</code> وحده كان محميًا. وقبل تغيير أي شيء راجعتُ خطّافات الرسائل الأربعة كلها: التحديث المباشر الوحيد في التطبيق هو <code class="inl">{ read_at }</code>، فالتصريح على مستوى العمود يُغلق هذه الثغرة دون أي تغيير في السلوك.</p>
+    </article>
+  </section>
+
+  <section>
+    <h2>ما حدث من أخطاء في الطريق</h2>
+    <p class="lede">اثنان من المشاكل الثلاث في هذا القسم كانا من عندي. ومكانهما في السجل.</p>
+
+    <ol class="tl">
+      <li>
+        <div>
+          <strong>التدقيق عمل على نسخة متأخرة</strong>
+          <p>كان فرع <code class="inl">main</code> المحلي متأخرًا بخمسة إيداعات عن البعيد، ولم يعلم أحدٌ منّا بذلك حتى أول محاولة دفع. وهذا يعني أن المرحلة الأولى لم ترَ العمل الأحدث على VPN والشبكة ومصادر الزيارات — وهناك تحديدًا كانت الثغرة S1 مُستترة.</p>
+        </div>
+      </li>
+      <li class="flag">
+        <div>
+          <strong>نصيحتي عطّلت الزوّار المجهولين في الإنتاج</strong>
+          <p>قلتُ بتطبيق ترحيل قاعدة البيانات قبل الدفع، تجنُّبًا لنشر خريطة ثغرات مفتوحة. لكن تغييرات ذلك الترحيل مقترنة بشيفرة الواجهة: فقد سحب الترحيل صلاحية <code class="inl">anon</code> على <code class="inl">guests</code> وعلى <code class="inl">resolve_anon_identity</code> في حين كان الإنتاج لا يزال يُخدِّم الواجهة القديمة التي تعتمد عليهما. فتعطّل الزوّار حتى وصل النشر. مبدأ «أصلِح ثم انشر» صحيح للإفصاح؛ أما تغييرات قاعدة البيانات المقترنة بواجهة، فالشيفرة تُنشَر أولاً.</p>
+        </div>
+      </li>
+      <li class="flag">
+        <div>
+          <strong>فشل نشرتان بسبب حدّ عدد الدوال</strong>
+          <p>كل ملف تحت <code class="inl">api/</code> يصبح دالة خدمية، وخطة Hobby تسمح باثنتي عشرة. وكنتَ عند الاثنتي عشرة بالضبط — إذ حذف إيداع سابق نقطة نهاية لتحرير خانة — فرفع ملفَا المساعدة عندي العدد إلى أربعة عشر. ونقل المساعدات الثلاثة إلى <code class="inl">lib/</code> في الجذر، حيث يحفظ هذا المستودع شيفرته المشتركة أصلاً، أعاد العدد إلى إحدى عشرة.</p>
+        </div>
+      </li>
+      <li>
+        <div>
+          <strong>ألغيتُ أحد تصاريحك على مستوى الأعمدة</strong>
+          <p>نفّذ الترحيل الأول <code class="inl">GRANT SELECT</code> على جدول <code class="inl">guests</code> بأكمله، فاستبدل التصريح المحصور بالأعمدة الذي ثبّته عملك في <code class="inl">2026-11-26b</code>. أمان الصفوف يعني أن شيئًا لم يُكشَف فعليًا، لكن ما كان ينبغي إسقاط ذلك التقييد. أُعيد في <code class="inl">2026-11-30b</code>.</p>
+        </div>
+      </li>
+      <li>
+        <div>
+          <strong>شكّ واحد تحققتُ منه بدل أن أبني عليه</strong>
+          <p>اعتقدتُ أن قيود <code class="inl">overrides</code> التي أضفتُها أخرجت ملف القفل عن التزامن وأفشلت <code class="inl">npm ci</code>. تشغيل <code class="inl">npm ci --dry-run</code> أظهر أنه يُحلّ بنجاح — فـ npm 10 لا يُسجّل القيود في جذر ملف القفل. كان حدّ عدد الدوال هو القصة كاملة.</p>
+        </div>
+      </li>
+    </ol>
+  </section>
+
+  <section>
+    <h2>ما فُحِص ووُجد سليمًا</h2>
+    <p class="lede">قائمة الثغرات وحدها مُضلِّلة، لأنها تُوحي بأن كل ما لم يُذكر لم يُفحص. هذه الأمور فُحِصت ووُجدت سليمة.</p>
+
+    <ul class="tight">
+      <li><strong>لا أسرار في تاريخ Git.</strong> أُودع ملف <code class="inl">.env</code> مرة واحدة في <code class="inl">e338b14</code> ثم أُزيل، لكنه لم يحتوِ إلا على رابط Supabase والمفتاح المجهول — وكلاهما عام بحكم التصميم. لا مفتاح <span dir="ltr">service_role</span> ولا مفتاح Resend، أبدًا.</li>
+      <li><strong>لا ثغرة SSRF في نقطة الموسيقى.</strong> كل استدعاء <code class="inl">fetch()</code> يذهب إلى مُضيف oEmbed ثابت والرابط مُرمَّز في مُعامل استعلام. ومع ذلك شُدِّد التحقق الفضفاض <code class="inl">includes('spotify.com')</code> ليصبح مطابقة لاسم المُضيف بعد تحليله.</li>
+      <li><strong>لا XSS مخزَّنة تصل إلى لوحة الإدارة.</strong> تتبّعتُ هذا تحديدًا: هل يمكن لقيمة <code class="inl">?utm_source=</code> مُصاغة أن تصل إلى مدير؟ ملف <code class="inl">tracking.ts</code> يقصّ عند ٥٠٠ حرف وعلى قائمة مفاتيح ثابتة، ولا مكوّن إداري يستخدم <code class="inl">dangerouslySetInnerHTML</code>. الجواب: لا.</li>
+      <li><strong>قوالب البريد تُرمِّز مُدخَلاتها بشكل صحيح</strong>، فلم يكن تزييف الإشعارات في H2 قابلاً للترقية إلى حقن HTML داخل الرسائل نفسها.</li>
+      <li><strong>عملك في <code class="inl">2026-11-26</code> مبنيّ بإحكام.</strong> دالة <code class="inl">record_user_visit</code> مسحوبة من أدوار المتصفح وممنوحة لـ <span dir="ltr">service_role</span> وحده، ودوال الإدارة محميّة، و<code class="inl">search_path</code> مثبَّت في كل مكان. ودوال التحليلات في <code class="inl">2026-11-26c</code> محميّة كذلك.</li>
+      <li><strong>حصر صفوف الرسائل الخاصة سليم فيما عدا ذلك</strong> — القراءة والإدراج محصورة بأطراف المحادثة، والحذف النهائي أُزيل سابقًا لصالح حذف ناعم بـ <code class="inl">SECURITY DEFINER</code>، وحاجز المتابعة مُطبَّق في قاعدة البيانات لا في الواجهة.</li>
+      <li><strong>بقية جداول الميزات محصورة بالمالك</strong>: التعليقات، التفاعلات، المتابعات، المحفوظات، أصوات التصويت، وإعدادات بريد الإشعارات.</li>
+      <li><strong>لا أسرار مكتوبة صريحةً في الواجهة.</strong> كل مفتاح يُقرأ من <code class="inl">import.meta.env</code>.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>ما زال مفتوحًا</h2>
+    <p class="lede">لا شيء هنا عاجل، ولا شيء هنا خلل أُخفيه. اثنان قرارات تصميم مقصودة، والبقية صيانة.</p>
+
+    <article class="record low">
+      <div class="rechead">
+        <span class="rid">S3</span>
+        <span class="sev">منخفضة · قرار تصميم</span>
+        <span class="status noted">مُبلَّغ عنها، دون تغيير</span>
+      </div>
+      <h3>حاجز VPN عائق، وليس تحكُّمًا</h3>
+      <p class="impact">يعرض <code class="inl">VpnGuard.tsx</code> شاشة حجب بناءً على استجابة الواجهة، ويُخزِّن النتيجة في <code class="inl">localStorage</code>. ولا سياسة أمان صفوف ولا مسار كتابة يستعلم <code class="inl">block_vpn</code>، فيمكن تجاوزه بتعديل ذلك المفتاح أو باستدعاء Supabase مباشرة. وهو مقبول كعائق ضد الإساءة العابرة — لكن من المهم معرفة أنه لا يوقف زائرًا مُصرًّا، لأن نص الإيداع يقرأ كأنه يفعل.</p>
+    </article>
+
+    <article class="record low">
+      <div class="rechead">
+        <span class="rid">S4</span>
+        <span class="sev">منخفضة · إساءة استهلاك الحصة</span>
+        <span class="status noted">مُبلَّغ عنها، دون تغيير</span>
+      </div>
+      <h3>مفتاح Giphy يُشحَن داخل حُزمة المتصفح</h3>
+      <p class="impact">يمكن استخراج <code class="inl">VITE_GIPHY_API_KEY</code> من ملفات JavaScript المُجمَّعة، فحصّتك قابلة للاستهلاك من الغير. وهذا ملازم لأي استدعاء Giphy من المتصفح؛ وتُحلّه نقطة وسيطة صغيرة — وهناك الآن خانة دالة واحدة متاحة لوضعها فيها.</p>
+    </article>
+
+    <ul class="tight">
+      <li><strong>اختبر زيارة مجهولة فعليًا.</strong> هذا أخطر سطح للانحدار في العمل كله: إنشاء الزائر يمرّ الآن عبر <code class="inl">guest_self_upsert</code> والهوية تُحلّ على الخادم. افتح نافذة تصفُّح متخفٍّ جديدة، حمِّل الموقع، وانشر.</li>
+      <li><strong>دوِّر مفتاح <span dir="ltr">service_role</span> ومفتاح Resend.</strong> من باب النظافة الأمنية، بما أن C3 أبقت جداول الزوّار في متناول <code class="inl">anon</code> لفترة.</li>
+      <li><strong>الدالة <code class="inl">log_guest_security_v2</code></strong> ما زالت تقبل بيانات VPN والعنوان من العميل — وهي آخر ما بقي من نمط H3.</li>
+      <li><strong><code class="inl">react-router</code> 7 و<code class="inl">zod</code> 4</strong> — آخر تحذيرين، وكلاهما ترقية كاسرة للتوافق، لم تُطبَّق في جولة أمنية عن قصد.</li>
+      <li><strong>فكِّر في جدار Vercel أو BotID</strong> أمام نقاط الواجهة العامة، كطبقة أعلى من تنظيم الطلبات على مستوى التطبيق.</li>
+    </ul>
+  </section>
+
+  <footer class="colophon">
+    <p><strong>عن حدود هذا السجل.</strong> كل ما في عمود الشيفرة متحقَّق منه: مشروعا TypeScript يجتازان فحص الأنواع، والبناء ينجح، و٦٢ اختبارًا من ٦٢ تمرّ، منها ١١ تُعيد تنفيذ حِمولات XSS حقيقية عبر أداة التنقية. أما إصلاحات قاعدة البيانات فهي ادّعاء من نوع آخر — إذ لم يكن هناك أي وصول إلى قاعدة البيانات في أي لحظة من هذا العمل، فهي متحقَّق منها بالتصميم لا على أرض الواقع. واستعلامات التحقق في نهاية كل من الترحيلات الثلاثة هي الدليل الوحيد على أنها طُبِّقت. وأهمّها يجب أن يقرأ <code class="inl">anon_can_update_settings = f</code>، و<code class="inl">content = f</code> مع <code class="inl">read_at = t</code>، واستعلام أخير لا يُعيد أي صفوف على الإطلاق.</p>
+    <p style="margin-top:1rem">تدقيق Sin City الأمني · 2026-11-30 · الثغرات <span dir="ltr">C1–C4, H1–H8, S1–S2</span> مُغلقة · <span dir="ltr">S3, S4</span> مُبلَّغ عنها · ٧ إيداعات على <code class="inl">main</code>، آخرها <code class="inl">5a3f138</code></p>
+  </footer>
+
+</div>
+</body>
+</html>

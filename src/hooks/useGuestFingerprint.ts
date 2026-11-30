@@ -39,7 +39,11 @@ interface GuestData {
     anonymous_id: string | null;
     status: 'active' | 'blocked' | 'restricted';
     post_count: number;
-    email: string | null;
+    // Whether an address is on file, not the address itself. guest_self_lookup
+    // is reachable with any fingerprint, and a fingerprint is derived from
+    // browser characteristics rather than being a secret — so the address
+    // stays in the database.
+    has_email: boolean;
     email_verified: boolean;
     trust_score: number;
 }
@@ -479,39 +483,23 @@ export function useGuestFingerprint(): GuestFingerprintResult {
             // Cache the guest ID locally
             localStorage.setItem(`guest_id_${fingerprint}`, newGuestId);
 
-            // === SECURE IP LOGGING + AUTO-CLAIM OLD POSTS ===
-            // Call RPC to capture Real IP and claim any old posts from same IP
-            try {
-                const { data: claimResult } = await supabase.rpc('log_guest_security_with_claim', {
-                    p_guest_id: newGuestId,
-                    p_ip_hash: networkInfo?.ip_hash || null,
-                    p_ip_encrypted: networkInfo?.ip_encrypted || null,
-                    p_ip_source: networkInfo?.ip_source || null,
-                    p_vpn_detected: networkInfo?.vpn_detected || false,
-                    p_tor_detected: networkInfo?.tor_detected || false
-                });
-
-                if (claimResult?.claimed_posts > 0) {
-                    console.log(`[GuestFingerprint] Claimed ${claimResult.claimed_posts} old posts for this guest`);
-                    // Update local post count
-                    currentPostCount += claimResult.claimed_posts;
-                }
-            } catch (rpcError) {
-                // Fallback to old function if new one doesn't exist yet
-                try {
-                    await supabase.rpc('log_guest_security', {
-                        p_guest_id: newGuestId,
-                        p_isp: networkInfo?.isp || null,
-                        p_vpn_detected: networkInfo?.vpn_detected || false,
-                        p_tor_detected: networkInfo?.tor_detected || false
-                    });
-                } catch (fallbackError) {
-                    console.warn('Secure logging warning:', fallbackError);
-                }
-            }
+            // Network/IP logging is NOT done from here any more.
+            //
+            // log_guest_security was SECURITY DEFINER, granted to anon, and took
+            // an arbitrary p_guest_id: it let any caller write a fabricated
+            // plaintext IP into ip_security_logs against any guest, and because
+            // p_vpn_detected defaulted to FALSE rather than NULL, one call reset
+            // the VPN flag on that row. /api/identity-init already writes the
+            // same columns through resolve_anon_identity using the IP it observed
+            // on the request, so this call was redundant as well as forgeable.
+            //
+            // NOTE: this also removes the old-post claiming that rode along on
+            // log_guest_security_with_claim. That function is not defined
+            // anywhere in this repo, so its logic could not be ported; if the
+            // claiming behaviour is wanted, it needs reimplementing server-side.
 
             // Check if email is required (>= 2 posts and no email)
-            const hasEmail = !!(email || existingGuest?.email);
+            const hasEmail = !!(email || existingGuest?.has_email);
             const requiresEmail = currentPostCount >= 2 && !hasEmail;
 
             console.log('Guest state:', {

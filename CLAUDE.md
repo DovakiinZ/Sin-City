@@ -24,7 +24,9 @@ serverless functions under `api/`.
 - `api/` — Vercel serverless functions. **Every file under `api/` counts as a
   function, and the Hobby plan caps a deployment at 12.** Helpers must NOT live
   under `api/` — putting two there took the count to 14 and failed the build on
-  2026-11-30. Currently 11, so there is one slot of headroom.
+  2026-11-30. **Currently 12 of 12: no headroom.** Adding an endpoint now means
+  folding it into an existing one as another `?action=`, the way
+  `verification.ts` and `notifications-cron.ts` already do.
 - `lib/` — ALL shared code, imported from `api/` as `../lib/x.js`:
   `ip-utils.ts` (client IP + hashing), `cors.ts` (origin allowlist),
   `rate-limit.ts` (fixed-window limiter, constant-time secret compare, CSPRNG
@@ -77,7 +79,10 @@ These were all live vulnerabilities fixed on 2026-11-30; see
 8. **Shared secrets compare with `secretMatches()`** (constant-time, and fails
    closed when the env var is unset).
 9. **CORS is an allowlist** (`api/lib/cors.ts`), never `*`.
-10. **CSP ships from `vercel.json` with no `'unsafe-inline'` in `script-src`.**
+10. **No third-party API key may be `VITE_`-prefixed.** Anything `VITE_` is
+    inlined into the browser bundle and is therefore public. Proxy it through a
+    function instead — `/api/giphy` is the pattern.
+11. **CSP ships from `vercel.json` with no `'unsafe-inline'` in `script-src`.**
     Keep inline `<script>` out of `index.html` — the Buffer polyfill lives in
     `src/polyfills.ts` precisely so the CSP can stay strict. Adding a new
     third-party API call means adding its host to `connect-src`.

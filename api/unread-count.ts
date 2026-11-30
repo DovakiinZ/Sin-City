@@ -2,8 +2,10 @@ import { createClient } from '@supabase/supabase-js';
 
 const supabaseUrl = process.env.VITE_SUPABASE_URL!;
 const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY!;
+const supabaseAnonKey = process.env.VITE_SUPABASE_ANON_KEY || '';
 
-// Create Supabase client with service role for backend operations
+// Service role is used ONLY to validate the bearer token below. The query
+// itself runs under the caller's own JWT with the anon key, so RLS applies.
 const supabase = createClient(supabaseUrl, supabaseServiceKey);
 
 export default async function handler(req: Request): Promise<Response> {
@@ -31,6 +33,14 @@ export default async function handler(req: Request): Promise<Response> {
             );
         }
 
+        if (!supabaseAnonKey) {
+            console.error('[unread-count] VITE_SUPABASE_ANON_KEY is not configured');
+            return new Response(
+                JSON.stringify({ error: 'Server configuration error' }),
+                { status: 500, headers: { 'Content-Type': 'application/json' } }
+            );
+        }
+
         const token = authHeader.replace('Bearer ', '');
 
         // Verify user session
@@ -46,14 +56,18 @@ export default async function handler(req: Request): Promise<Response> {
             );
         }
 
-        // Call the database function to get unread count
-        // Use the authenticated user's session context
-        const supabaseWithAuth = createClient(supabaseUrl, supabaseServiceKey, {
-            global: {
-                headers: {
-                    Authorization: authHeader
-                }
-            }
+        // Run the count as the user, not as the service role.
+        //
+        // This previously passed the service-role key as `apikey` while
+        // overriding `Authorization` with the user's JWT. PostgREST takes the
+        // role from the Authorization header, so RLS did still apply — but the
+        // pattern is one override away from running the query with RLS
+        // bypassed, and nothing in the file said so. Using the anon key makes
+        // the intent explicit and removes the service-role key from the path
+        // entirely.
+        const supabaseWithAuth = createClient(supabaseUrl, supabaseAnonKey, {
+            global: { headers: { Authorization: authHeader } },
+            auth: { persistSession: false },
         });
 
         const { data, error } = await supabaseWithAuth.rpc('get_global_unread_count');

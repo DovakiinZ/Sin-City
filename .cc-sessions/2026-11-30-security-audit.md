@@ -213,12 +213,81 @@ only evidence. If anything misbehaves, run those first; the ones that matter are
 `anon_can_update_settings = f`, `content = f / read_at = t`, and query (d)
 returning no rows.
 
+## Third pass - closing the open list (2026-11-30)
+
+### S5 (high) - found while closing, promoted from a cleanup note
+The log had `log_guest_security_v2` down as "still accepts client-supplied
+VPN/IP flags", filed under maintenance. Reading the actual definition
+(`ip-security-plaintext.sql:74`) showed that was an understatement. The function
+is `SECURITY DEFINER`, granted to `anon`, and takes an arbitrary `p_guest_id`:
+
+- `p_real_ip` is inserted verbatim into `ip_security_logs` - the table the admin
+  panel treats as the record of where a visitor really came from. Any caller
+  could write a fabricated plaintext IP against any guest, which frames whoever
+  owns that address.
+- `p_vpn_detected` is declared `DEFAULT FALSE` and applied as
+  `COALESCE(p_vpn_detected, vpn_detected)`. Because the default is FALSE rather
+  than NULL, calling it with the argument omitted writes FALSE over a
+  server-determined TRUE - a one-call VPN-flag reset on any guest row.
+- `p_ip_hash` / `p_isp` / `p_country` / `p_city` were caller-chosen too, so a
+  guest's whole network profile was writable.
+
+Revoked from browser roles in `2026-11-30d`, and the client call block removed.
+Nothing legitimate needed it: `/api/identity-init` already writes those columns
+through `resolve_anon_identity` with the IP observed on the request.
+
+**Known loss:** the old-post claiming that rode along on
+`log_guest_security_with_claim`. That function is called by the client but is not
+defined in any file in this repo, so its logic could not be ported. If the
+claiming behaviour matters, it needs reimplementing server-side.
+
+### Also closed
+- **Email no longer leaves the database.** `guest_self_lookup` returned the
+  guest's address to anyone who could name a fingerprint, and fingerprints are
+  derived from browser characteristics rather than being secrets. Checked every
+  consumer first: the client only ever evaluated `!!existingGuest?.email`, so
+  both RPCs now return `has_email BOOLEAN`.
+- **`api/unread-count.ts`** no longer puts the service-role key in the query
+  path. It passed the service key as `apikey` while overriding `Authorization`
+  with the user's JWT - RLS did still apply, because PostgREST takes the role
+  from the Authorization header, but it was one override away from bypassing RLS
+  and nothing in the file said so. Now the anon key, which makes it explicit.
+- **Production dependency advisories: 3 to 0.** `zod` turned out not to be
+  imported anywhere in `src/`, `api/` or `lib/` - an unused dependency, so it
+  was removed rather than upgraded through a breaking major. `react-router-dom`
+  went to 7: the app uses only `BrowserRouter` / `Routes` / `Route` / `Link` /
+  `Navigate` / `useNavigate` / `useParams` / `useSearchParams` / `useLocation`,
+  all of which v7 keeps, and none of the data-router or framework-mode APIs
+  that the v6-to-v7 migration actually breaks.
+- **S4, the Giphy key.** It was read as `VITE_GIPHY_API_KEY` in three
+  components; anything `VITE_`-prefixed is inlined into the published bundle, so
+  the key was extractable and the quota spendable. New `api/giphy.ts` proxies
+  search and trending with the key in `GIPHY_API_KEY` (no prefix), rate-limited
+  per IP, returning only the fields the pickers render so nothing else travels
+  from upstream to the client. Upstream error bodies are never forwarded, since
+  Giphy echoes the request with the key in it.
+
+**This puts `api/` at 12 functions of 12.** No headroom. Set `GIPHY_API_KEY` in
+Vercel and delete `VITE_GIPHY_API_KEY`; if you would rather keep the slot free
+than close a quota-abuse issue, reverting `api/giphy.ts` and the three client
+call sites is the whole change.
+
 ## Still open / next session
-1. **Smoke-test the anonymous-visitor path** — guest creation, the email gate,
-   and posting now all route through `guest_self_lookup` / `guest_self_upsert`,
-   and `/api/identity-init` resolves identity server-side. This is the highest-risk
-   regression surface of the whole pass.
-2. **`log_guest_security_v2`** still accepts client-supplied `p_ip_hash` / `p_vpn_detected` / `p_tor_detected` (`useGuestFingerprint.ts` ~line 468). Same class as H3; wants the same server-side treatment.
-3. **Rotate the Supabase service-role key and Resend key** as hygiene, since C3 meant the DB was effectively open.
-4. **Breaking upgrades deliberately not applied**: `react-router` 7 (remaining moderate open-redirect) and `zod` 4 (memory-exhaustion DoS).
-5. Consider Vercel WAF / BotID rate limiting in front of the public API routes.
+1. **Run `supabase/2026-11-30d-close-remaining.sql`** - closes S5 and the email
+   exposure. Until it runs, the forensic-log write primitive is live.
+2. **Smoke-test an anonymous visit, and the GIF picker.** Still the
+   highest-risk regression surface, and now also the one place a real browser is
+   needed: the react-router 7 upgrade typechecks, builds and bundles, but no
+   route has been clicked through, and the GIF pickers moved to a new endpoint.
+3. **Rotate the Supabase service-role key and the Resend key.** Hygiene, given
+   how long the guest tables were reachable by `anon`.
+4. **Reimplement old-post claiming server-side**, if it is wanted - see S5.
+5. **Decide on the VPN gate (S3).** It is advisory only. Making it enforcing is
+   a product decision with real false-positive risk, so it was left alone - your
+   own `7b689e0` already had to stop blocking on ip-api's hosting flag.
+6. Consider Vercel WAF / BotID in front of the public API routes.
+
+### Cannot be closed from a session
+Key rotation, the WAF, and setting `GIPHY_API_KEY` all need the Vercel and
+Supabase dashboards. The anonymous-visit smoke test needs a browser against
+production. Everything else on the original list is now code or SQL in the repo.

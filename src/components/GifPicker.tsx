@@ -12,26 +12,23 @@ export default function GifPicker({ onSelect, onClose }: GifPickerProps) {
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
 
-    const apiKey = import.meta.env.VITE_GIPHY_API_KEY;
 
     const fetchGifs = async (endpoint: 'search' | 'trending', searchQuery?: string) => {
-        if (!apiKey) {
-            setError("GIPHY API key not configured");
-            return;
-        }
 
         setLoading(true);
         setError(null);
 
         try {
+            // Proxied through /api/giphy so the key stays server-side; a
+            // VITE_-prefixed key is inlined into the published bundle.
             const url = endpoint === 'search'
-                ? `https://api.giphy.com/v1/gifs/search?api_key=${apiKey}&q=${encodeURIComponent(searchQuery || '')}&rating=pg-13&limit=24`
-                : `https://api.giphy.com/v1/gifs/trending?api_key=${apiKey}&rating=pg-13&limit=24`;
+                ? `/api/giphy?q=${encodeURIComponent(searchQuery || '')}&limit=24`
+                : `/api/giphy?limit=24`;
 
             const res = await fetch(url);
 
             if (!res.ok) {
-                throw new Error(`GIPHY API error: ${res.status}`);
+                throw new Error(`GIF search failed: ${res.status}`);
             }
 
             const data = await res.json();
@@ -88,12 +85,7 @@ export default function GifPicker({ onSelect, onClose }: GifPickerProps) {
 
                 {/* GIF Grid */}
                 <div className="flex-1 overflow-y-auto p-3 min-h-[250px]">
-                    {!apiKey ? (
-                        <div className="text-center py-12">
-                            <p className="text-red-400 font-mono text-sm mb-2">API Key Missing</p>
-                            <p className="text-gray-500 font-mono text-xs">Add VITE_GIPHY_API_KEY to .env</p>
-                        </div>
-                    ) : error ? (
+                    {error ? (
                         <div className="text-center py-12">
                             <p className="text-red-400 font-mono text-sm mb-2">{error}</p>
                             <button
