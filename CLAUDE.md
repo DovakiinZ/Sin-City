@@ -13,6 +13,16 @@ Tailwind, Supabase (auth + Postgres + storage), deployed on Vercel with
 serverless functions under `api/`.
 
 ## Build / test commands
+- **`npm run verify`** — the CI gate: security invariants, api typecheck, tests,
+  build. Run this before pushing.
+- **`npm run check:security`** — `scripts/security-invariants.mjs`. Asserts the
+  invariants from the 2026-11-30 audit: no unsanitised `dangerouslySetInnerHTML`,
+  no wildcard CORS, no `VITE_`-prefixed secret, no helper under `api/`, `api/`
+  within the 12-function cap, no `Math.random()` for codes, no hard-coded secret
+  fallback, no unconditional write policy missing a `TO` clause, no
+  `RETURNS TABLE` function recreated with `CREATE OR REPLACE`, and the security
+  headers + strict CSP still present in `vercel.json`. Each check maps to a hole
+  that was live here; the script is self-tested against injected regressions.
 - `npm run dev` — Vite dev server
 - `npm run build` — production build
 - `npm test` / `npm run test:watch` — Vitest (`tests/*.test.ts`)

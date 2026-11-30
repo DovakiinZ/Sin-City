@@ -10,8 +10,10 @@
     "lint": "eslint .",
     "preview": "vite preview",
     "test": "vitest run",
+    "check:security": "node scripts/security-invariants.mjs",
     "test:watch": "vitest",
-    "typecheck:api": "tsc -p tsconfig.api.json"
+    "typecheck:api": "tsc -p tsconfig.api.json",
+    "verify": "npm run check:security && npm run typecheck:api && npm test && npm run build"
   },
   "dependencies": {
     "@hookform/resolvers": "^3.10.0",

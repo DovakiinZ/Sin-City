@@ -1,0 +1,59 @@
+name: CI
+
+# Nothing guarded this repo before 2026-11-30: the only workflow was the hourly
+# verification cron. That mattered — the Vite build does not typecheck, so it
+# happily compiled two dead `API_KEY` references during the audit that would
+# have shipped a blank GIF picker. `tsc` caught them; the build never would.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch: {}
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      # The invariants specific to this codebase's history. Each check maps to a
+      # hole that was actually live here, and most would not register as a type
+      # error or a failing test: a missing `TO` clause, a VITE_ prefix on a
+      # secret, a helper sitting under api/ and eating a function slot.
+      - name: Security invariants
+        run: npm run check:security
+
+      - name: Typecheck (api + lib)
+        run: npm run typecheck:api
+
+      - name: Tests
+        run: npm test
+
+      - name: Build
+        run: npm run build
+
+      # Production dependencies were at 20 advisories and are now at 0. Gate on
+      # high and above so the number cannot drift back up unnoticed.
+      - name: Audit production dependencies
+        run: npm audit --omit=dev --audit-level=high
+
+      # The app project still carries pre-existing type errors unrelated to the
+      # audit, so this reports without gating. Burn them down and then promote
+      # this step by deleting continue-on-error.
+      - name: Typecheck (app) — informational
+        continue-on-error: true
+        run: npx tsc -p tsconfig.app.json --noEmit
