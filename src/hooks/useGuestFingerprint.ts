@@ -371,13 +371,13 @@ export function useGuestFingerprint(): GuestFingerprintResult {
                 if (cachedGuestId) {
                     setGuestId(cachedGuestId);
                     // Try to fetch current guest data
+                    // guest_self_lookup instead of a direct table read: the
+                    // guests table carried an unfiltered read policy, so `select`
+                    // over PostgREST returned every visitor's email and ip_hash.
                     const { data } = await supabase
-                        .from('guests')
-                        .select('id, anonymous_id, status, post_count, email, trust_score')
-                        .eq('id', cachedGuestId)
-                        .maybeSingle();  // Use maybeSingle to avoid error if not found
-                    if (data) {
-                        setGuestData(data as GuestData);
+                        .rpc('guest_self_lookup', { p_guest_id: cachedGuestId });
+                    if (data && data[0]) {
+                        setGuestData(data[0] as GuestData);
                     }
                 }
             } catch (err) {
@@ -407,30 +407,14 @@ export function useGuestFingerprint(): GuestFingerprintResult {
             // Find existing guest by the strong fingerprint first, then fall back
             // to the legacy fingerprint so returning visitors aren't orphaned by
             // the algorithm upgrade. On a legacy match, migrate the row forward.
-            const GUEST_SELECT = 'id, anonymous_id, status, post_count, email, trust_score';
             let existingGuest = null;
-            const { data: foundGuest } = await supabase
-                .from('guests')
-                .select(GUEST_SELECT)
-                .eq('fingerprint', fingerprint)
-                .maybeSingle();
+            const { data: foundRows } = await supabase
+                .rpc('guest_self_lookup', { p_fingerprint: fingerprint });
+            const foundGuest = foundRows?.[0] ?? null;
             existingGuest = foundGuest;
 
-            if (!existingGuest && fingerprintLegacy) {
-                const { data: legacyGuest } = await supabase
-                    .from('guests')
-                    .select(GUEST_SELECT)
-                    .eq('fingerprint', fingerprintLegacy)
-                    .maybeSingle();
-                if (legacyGuest) {
-                    existingGuest = legacyGuest;
-                    // Migrate the row to the strong fingerprint, keeping the legacy value
-                    await supabase
-                        .from('guests')
-                        .update({ fingerprint, fingerprint_legacy: fingerprintLegacy })
-                        .eq('id', legacyGuest.id);
-                }
-            }
+            // The legacy-fingerprint match and the forward migration are done
+            // inside guest_self_upsert, so no direct table access is needed.
 
             // Fetch network/IP info (only works in production)
             const networkInfo = await fetchNetworkInfo();
@@ -442,100 +426,36 @@ export function useGuestFingerprint(): GuestFingerprintResult {
             );
             const emailIntel = email ? await fetchEmailIntel(email) : null;
 
-            let newGuestId: string;
-            let currentPostCount: number;
-
-            if (!existingGuest) {
-                // Create new guest with network info
-                const { data: insertedGuest, error: insertError } = await supabase
-                    .from('guests')
-                    .insert({
+            // Create-or-refresh through guest_self_upsert. The client no longer
+            // writes status / trust_score / post_count / verification_* or the
+            // network verdicts: those are server-owned. Previously the browser
+            // supplied all of them, so a visitor could set trust_score, clear a
+            // ban, or write their own verification_code_hash.
+            const { data: upsertRows, error: upsertError } = await supabase
+                .rpc('guest_self_upsert', {
+                    p_payload: {
                         fingerprint,
                         fingerprint_legacy: fingerprintLegacy || null,
                         session_id: sessionId,
                         email: email || null,
                         device_info: deviceInfo,
-                        flags: ['new'],
-                        post_count: 0,
-                        status: 'active',
-                        trust_score: 50,
-                        // Include IP/network data
-                        ip_hash: networkInfo?.ip_hash || null,
-                        country: networkInfo?.country || null,
-                        city: networkInfo?.city || null,
-                        isp: networkInfo?.isp || null,
-                        vpn_detected: networkInfo?.vpn_detected || false,
-                        tor_detected: networkInfo?.tor_detected || false,
-                        // Rich network profile (dual-provider)
-                        proxy_detected: networkInfo?.proxy_detected || false,
-                        hosting_detected: networkInfo?.hosting_detected || false,
-                        mobile_detected: networkInfo?.mobile_detected || false,
-                        network_info: networkInfo?.network_info || {},
-                        // Abuse signals + first-touch attribution
-                        geo_mismatch: geoMismatch,
                         referrer: firstTouch?.referrer || null,
                         landing_page: firstTouch?.landing_page || null,
                         utm: firstTouch?.utm || {},
-                        // Email intelligence
-                        disposable_email_detected: emailIntel?.disposable || false,
-                        email_mx_valid: emailIntel?.mx_valid ?? null,
-                        gravatar_hash: emailIntel?.gravatar_hash || null,
-                        has_gravatar: emailIntel?.has_gravatar || false
-                    })
-                    .select('id, anonymous_id, status, post_count, email, trust_score')
-                    .single();
+                    },
+                });
 
-                if (insertError) {
-                    console.error('Error creating guest:', insertError.message);
-                    setError(insertError.message);
-                    return { guestId: null, anonymousId: null, status: null, postCount: 0, requiresEmail: false };
-                }
-
-                newGuestId = insertedGuest.id;
-                currentPostCount = 0;
-                existingGuest = insertedGuest;
-            } else {
-                // Update existing guest
-                newGuestId = existingGuest.id;
-                currentPostCount = existingGuest.post_count || 0;
-
-                // Update last seen, network info, and optionally email
-                const updateData: any = {
-                    last_seen_at: new Date().toISOString(),
-                    session_id: sessionId,
-                    device_info: deviceInfo,
-                };
-                if (fingerprintLegacy) updateData.fingerprint_legacy = fingerprintLegacy;
-                if (email) {
-                    updateData.email = email;
-                }
-                // Always update network info (might have been null before)
-                if (networkInfo) {
-                    updateData.ip_hash = networkInfo.ip_hash;
-                    updateData.country = networkInfo.country;
-                    updateData.city = networkInfo.city;
-                    updateData.isp = networkInfo.isp;
-                    updateData.vpn_detected = networkInfo.vpn_detected;
-                    updateData.tor_detected = networkInfo.tor_detected;
-                    updateData.proxy_detected = networkInfo.proxy_detected || false;
-                    updateData.hosting_detected = networkInfo.hosting_detected || false;
-                    updateData.mobile_detected = networkInfo.mobile_detected || false;
-                    updateData.network_info = networkInfo.network_info || {};
-                }
-                // Refresh abuse signal every visit (attribution is first-touch only, not overwritten)
-                updateData.geo_mismatch = geoMismatch;
-                if (emailIntel) {
-                    updateData.disposable_email_detected = emailIntel.disposable || false;
-                    updateData.email_mx_valid = emailIntel.mx_valid ?? null;
-                    updateData.gravatar_hash = emailIntel.gravatar_hash || null;
-                    updateData.has_gravatar = emailIntel.has_gravatar || false;
-                }
-
-                await supabase
-                    .from('guests')
-                    .update(updateData)
-                    .eq('id', newGuestId);
+            if (upsertError || !upsertRows?.[0]) {
+                const message = upsertError?.message || 'Could not initialise guest';
+                console.error('Error upserting guest:', message);
+                setError(message);
+                return { guestId: null, anonymousId: null, status: null, postCount: 0, requiresEmail: false };
             }
+
+            const guestRow = upsertRows[0];
+            const newGuestId: string = guestRow.id;
+            let currentPostCount: number = guestRow.post_count || 0;
+            existingGuest = guestRow;
 
             setGuestId(newGuestId);
             setGuestData(existingGuest as GuestData);
@@ -608,12 +528,9 @@ export function useGuestFingerprint(): GuestFingerprintResult {
         if (!guestId) return;
         try {
             const { data } = await supabase
-                .from('guests')
-                .select('id, anonymous_id, status, post_count, email, email_verified, trust_score')
-                .eq('id', guestId)
-                .maybeSingle();
-            if (data) {
-                setGuestData(data as GuestData);
+                .rpc('guest_self_lookup', { p_guest_id: guestId });
+            if (data && data[0]) {
+                setGuestData(data[0] as GuestData);
             }
         } catch (err) {
             console.error('Error refreshing guest data:', err);

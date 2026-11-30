@@ -1,0 +1,108 @@
+---
+type: session
+date: 2026-11-30
+project: Sin-City
+status: completed
+tags: [security, audit, pentest, rls, xss, supabase, vercel]
+---
+
+# Security audit + hardening pass — 2026-11-30
+
+Full white-box review of the web app: 12 serverless functions, 101 Supabase SQL
+files (RLS policies, SECURITY DEFINER RPCs, storage buckets), the React client's
+DOM sinks, dependency tree, git history, and HTTP response headers.
+
+## What was found
+
+### Critical
+
+| # | Issue | Impact |
+|---|---|---|
+| C1 | **Stored XSS** — `PostCard.tsx` rendered `decodeHtml(post.content)` through `dangerouslySetInnerHTML` with no sanitizer anywhere in the repo. `decodeHtml` actively un-escapes entities. | Any anon/authenticated poster executes JS in every reader's browser → Supabase session JWT + refresh token exfiltrated from `localStorage` → account takeover, including admins. |
+| C2 | **Privilege escalation to admin** — `profiles` had `FOR UPDATE USING (auth.uid() = id)` with no column restriction, and `role` lives on that row. | `UPDATE profiles SET role='admin' WHERE id=auth.uid()` from any logged-in user. Unlocks the entire admin surface, all of which gates on `check_admin_access()` → user emails, raw IPs, the de-anonymisation graph, IP blocking, DM moderation. |
+| C3 | **RLS policies applied to PUBLIC, not service_role** — `guests`, `identity_links`, `guest_user_map` each carried `"Service can manage …" FOR ALL USING (true) WITH CHECK (true)` with **no `TO` clause**. `service_role` has BYPASSRLS and never needed a policy, so these only ever took effect for `anon`. | Any anonymous visitor could read every guest's email / ip_hash / fingerprints / geo, read the `anon_id → user_id` map (destroying the platform's anonymity guarantee), set `verification_code_hash` to a known value (full email-verification bypass), reset `verification_attempts`, and rewrite `status` / `trust_score` to un-ban themselves. |
+| C4 | **Storage: anyone could delete any file** — `"Allow public deletes for own files" … FOR DELETE TO public USING (bucket_id = 'post-images')` had no ownership predicate. | Unauthenticated destruction of every image in the bucket. Uploads were also unconstrained in type and size (arbitrary file hosting on the Supabase origin). |
+
+### High
+
+| # | Issue | Impact |
+|---|---|---|
+| H1 | **Open mail relay** — `api/send-verification.ts`: no auth, no rate limit, `CORS: *`, and a non-existent `guest_id` updated 0 rows without error yet still sent the email. | Mail any address, unlimited, branded as Sin City, on your Resend quota → spam/phishing + sender-reputation and domain blacklisting. |
+| H2 | **Notification forgery → email amplification** — `notifications` INSERT was `WITH CHECK (true)` with no `TO` clause. Those rows are what `notifications-cron` turns into outbound mail. | Forge any user's notifications, and trigger unsolicited email to any user from your verified domain. |
+| H3 | **Client-forgeable abuse signals** — `/api/identity-init` returned `_identity_params` (real IP, ip_hash, ISP, `vpn_detected`, `tor_detected`) to the browser, which passed them into `resolve_anon_identity` (granted to `anon`). | Set `vpn_detected: false` to defeat the VPN gate; attribute activity to someone else's IP; choose an `ip_hash` that evades rate limits and IP bans. |
+| H4 | **~130 `SECURITY DEFINER` functions with a mutable `search_path`.** | Classic Supabase escalation: anyone able to create an object in a schema on the caller's search_path can shadow a referenced table/function and have it execute as the function owner. |
+| H5 | **Predictable OTPs** — both `generateOtp()` (`lib/verification-state.ts`) and `send-verification.ts` used `Math.random()`. | V8's PRNG state is recoverable from a handful of observed outputs → subsequent verification codes are predictable. |
+| H6 | **Hard-coded IP hash salt** — `IP_HASH_SALT` defaulted to the literal `'sin-city-guest-salt-2024'` in three files, in a repo pushed to GitHub. | With the salt known, the 2³² IPv4 space brute-forces in seconds — every stored `ip_hash` is reversible, so the pseudonymisation was decorative. |
+| H7 | **Dependency CVEs** — `react-router-dom` (XSS via open redirect), `@tiptap/core` (`mergeAttributes()` turns `__proto__` into executable DOM attributes) among 20 production advisories. | Both are XSS-adjacent in an app whose editor is TipTap. |
+| H8 | **No security headers at all** in `vercel.json`. | No CSP (so C1 had no second line of defence), no HSTS, clickjackable, MIME-sniffable. |
+
+### Medium / Low
+
+- **`api/og/[slug].ts`**: PostgREST filter injection via `` .or(`id.eq.${slug},slug.eq.${slug}`) `` (attacker-controlled filter string on `posts`); HTML injection — `postUrl` was interpolated unescaped into `href`, `og:url` and a `<meta http-equiv="refresh">`, reachable by sending a crawler User-Agent; Host-header reflection into the redirect `Location`.
+- **OTP brute force**: `api/verify-code.ts` had no rate limit of its own. `verify_guest_code` caps at 5 attempts per guest row, but that counter was itself client-writable via C3, and guest ids could be rotated.
+- **Non-constant-time `CRON_SECRET` compare**, and `!== \`Bearer ${undefined}\`` meant an unset secret was matchable by sending the literal string.
+- **`music_links`**: `music_update` / `music_delete` were `TO authenticated USING (true)` → any logged-in user could edit or delete any row.
+- **Polls**: anyone could attach a poll (and options) to anyone else's post; `post_poll_votes` was world-readable *with voter `user_id`* → ballot privacy leak.
+- **Loose origin check**: `detectPlatform()` used `url.includes('spotify.com')`, so `https://evil.test/?x=spotify.com` passed as a music link.
+- **RLS disabled** on `verification_config` (controls every account's verification deadline) and `disposable_email_domains` (a security blocklist) → anon-writable through PostgREST under Supabase's default grants.
+- **`api/ascii.ts`**: unauthenticated upload with no size or MIME limit, no rate limit, `Date.now()` temp filenames colliding across concurrent invocations, no cleanup on abort.
+- **Unauthenticated third-party fan-out**: `guest-init`, `email-check`, `music-metadata` were uncapped with `CORS: *` → usable as free geo-IP / Gravatar / oEmbed proxies, and `?debug_ip=1` echoed every inbound header.
+- **Verbose error leakage**: `send-verification` returned raw `dbError.message` to clients.
+
+### Checked and clean
+- **No secrets in git history.** `.env` was committed once (`e338b14`, later removed) but contained only `VITE_SUPABASE_URL` + the anon key — both public by design. No service-role key, no Resend key, ever committed.
+- **No SSRF** in `music-metadata`: all `fetch()` targets are fixed oEmbed hosts with the URL as an encoded query param.
+- **Email templates escape correctly** (`lib/notification-email.ts` → `esc()`), so H2 could not be escalated into HTML injection inside the emails.
+- **`gray-matter`** only parses static `/posts/*.md`, never user input, so its `js-yaml` / `lodash` advisories are unreachable.
+- RLS was enabled on every table except the two noted above.
+
+## What was changed
+
+**Client**
+- New `src/lib/sanitize.ts` — DOMPurify allowlist, `javascript:`/`data:` URL blocking, `rel="noopener noreferrer nofollow ugc"` forced on surviving links. Wired into all 3 user-content sinks (`PostCard` ×2, `AsciiTools`, `ImageToAsciiConverter`).
+- `tests/sanitize.test.ts` — 11 regression tests covering script tags, event handlers, `javascript:` hrefs, iframes/objects/forms, SVG `onbegin`, and the exact entity-escaped shape `decodeHtml` un-escapes.
+- `useIdentity.ts` / `useGuestFingerprint.ts` — stop sending trust signals to RPCs; read/write guests through `guest_self_lookup` / `guest_self_upsert`.
+- `index.html` — removed the inline Buffer polyfill (duplicate of `src/polyfills.ts`) so the CSP can drop `'unsafe-inline'` from `script-src`.
+
+**Serverless**
+- New `api/lib/cors.ts` (origin allowlist) and `api/lib/rate-limit.ts` (fail-closed fixed-window limiter, `secretMatches()`, `secureOtp()`).
+- `send-verification.ts` — guest row must exist; per-IP (5/h), per-guest (5/day) and 60s cooldown caps; CSPRNG OTP; generic errors.
+- `verify-code.ts` — per-IP (20/10min) and per-guest (10/10min) attempt caps.
+- `og/[slug].ts` — rewritten: slug validated as UUID-or-slug, separate `.eq()` filters instead of a built `.or()` string, every interpolation escaped, Host allowlisted.
+- `identity-init.ts` — calls `resolve_anon_identity` itself with the service key; `_identity_params` and `_server_data` no longer returned.
+- `ascii.ts` — 8 MB / 1-file / MIME limits, per-IP cap, random temp names, `maxBuffer`, cleanup on abort.
+- `guest-init.ts`, `email-check.ts`, `music-metadata.ts` — allowlisted CORS, per-IP caps, hostname-based platform detection, `debug_ip` disabled in production.
+- `verification.ts`, `notifications-cron.ts` — constant-time, fail-closed cron auth.
+- `ip-utils.ts` + both inlined copies — salt fallback removed, fails closed.
+
+**Database** — `supabase/2026-11-30-security-hardening.sql` (idempotent, **not yet applied**)
+- Role-guard triggers on `profiles` (update + insert); recursion-free admin policy.
+- Dropped the PUBLIC `FOR ALL USING(true)` policies; revoked anon grants on the identity tables; admin-only read policies restored.
+- `notifications` INSERT narrowed to authenticated + attributable types; `anon` revoked.
+- `guest_self_lookup` / `guest_self_upsert` RPCs + `guard_guest_privileged_columns()` trigger; `guests` direct access revoked from `anon`.
+- Storage: ownership-scoped DELETE; bucket MIME allowlist + 10 MB cap.
+- `resolve_anon_identity` revoked from `anon`/`authenticated` (all overloads).
+- Loop that pins `search_path` on every unpinned `SECURITY DEFINER` function; `REVOKE CREATE ON SCHEMA public`.
+- RLS enabled on `verification_config` / `disposable_email_domains`.
+- `music_links` ownership policies; poll-ownership policies; `get_poll_tallies()` so counts stay public while ballots don't.
+- `api_rate_limits` table (service-role only).
+- Four verification queries at the end.
+
+**Dependencies** — production advisories 20 → 3. Upgraded `react-router-dom` and the TipTap packages (both XSS-relevant); `overrides` added for 12 transitive packages. Added `dompurify` and `jsdom` (dev).
+
+**Headers** — full `vercel.json` set: CSP (strict `script-src`, `frame-ancestors 'none'`, `object-src 'none'`), HSTS preload, `X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`, COOP, plus `no-store` on API routes (excluding `/api/og` so social cards stay cacheable).
+
+## Verification
+- `npx tsc -p tsconfig.app.json --noEmit` — no errors in any touched file (the app has pre-existing unrelated errors).
+- `npm run typecheck:api` — clean.
+- `npm run build` — succeeds.
+- `npm test` — 43/43 pass (was 32; +11 XSS regression tests).
+
+## Still open / next session
+1. **Apply `supabase/2026-11-30-security-hardening.sql`** in the Supabase SQL editor and read the four verification queries at the bottom. Nothing in the DB is fixed until this runs. C2/C3/C4 are live until then.
+2. **Set `IP_HASH_SALT` and `CRON_SECRET` in Vercel** — neither is in `.env.local`, so `IP_HASH_SALT` has been running on the published fallback. `guest-init` / `identity-init` now return 500 without it, and cron 401s without `CRON_SECRET`. Note: a new salt invalidates all historical `ip_hash` values.
+3. **Smoke-test the anonymous-visitor path** after both of the above — guest creation, the email gate, and posting all now route through the new RPCs.
+4. **`log_guest_security_v2`** still accepts client-supplied `p_ip_hash` / `p_vpn_detected` / `p_tor_detected` (`useGuestFingerprint.ts` ~line 468). Same class as H3; wants the same server-side treatment.
+5. **Rotate the Supabase service-role key and Resend key** as hygiene, since C3 meant the DB was effectively open.
+6. **Breaking upgrades deliberately not applied**: `react-router` 7 (remaining moderate open-redirect) and `zod` 4 (memory-exhaustion DoS).
+7. Consider Vercel WAF / BotID rate limiting in front of the public API routes.

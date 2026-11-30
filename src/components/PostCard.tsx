@@ -9,6 +9,7 @@ import { useReactions, toggleReaction } from "@/hooks/useReactions";
 import { useToast } from "@/hooks/use-toast";
 import { createComment } from "@/hooks/useComments";
 import { decodeHtml, stripHtml, previewWithLinks } from "@/lib/markdown";
+import { sanitizeRichText } from "@/lib/sanitize";
 import MediaCarousel from "@/components/media/PostMediaCarousel";
 import BookmarkButton from "@/components/bookmarks/BookmarkButton";
 import CommentList from "@/components/comments/CommentList";
@@ -490,7 +491,7 @@ export default function PostCard({
                             textAlign: post.textAlign || (contentIsArabic ? 'right' : 'left')
                         }}
                         className={`text-gray-400 font-normal leading-relaxed text-sm ${contentIsArabic ? 'arabic-text' : ''} ${isAdmin && post.is_deleted ? 'opacity-50' : ''}`}
-                        dangerouslySetInnerHTML={{ __html: decodeHtml(post.content) }}
+                        dangerouslySetInnerHTML={{ __html: sanitizeRichText(decodeHtml(post.content)) }}
                     />
                 ) : (
                     <p
@@ -504,7 +505,7 @@ export default function PostCard({
                         className={`text-gray-500 text-sm font-normal leading-relaxed mb-3 ${contentIsArabic ? 'arabic-text' : ''}`}
                     >
                         {post.isHtml ? (
-                            <span dangerouslySetInnerHTML={{ __html: decodeHtml(contentPreview) }} />
+                            <span dangerouslySetInnerHTML={{ __html: sanitizeRichText(decodeHtml(contentPreview)) }} />
                         ) : (
                             contentPreview
                         )}

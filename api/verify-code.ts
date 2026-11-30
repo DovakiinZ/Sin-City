@@ -1,12 +1,23 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import crypto from 'node:crypto';
 import { createClient } from '@supabase/supabase-js';
+import { applyCors } from './lib/cors.js';
+import { allow } from './lib/rate-limit.js';
+import { getClientIP, hashIP } from './lib/ip-utils.js';
 
 // Initialize Supabase client
 const supabaseUrl = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || '';
 const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
 
 const supabase = createClient(supabaseUrl, supabaseServiceKey);
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+// A 6-digit code is only 10^6 wide. verify_guest_code caps attempts per guest
+// row, but an attacker who can rotate guest ids would still get unlimited
+// guesses, so the IP is capped independently here.
+const PER_IP_ATTEMPTS = 20;      // per 10 minutes
+const PER_GUEST_ATTEMPTS = 10;   // per 10 minutes
 
 // Hash OTP for comparison
 function hashOTP(otp: string): string {
@@ -17,29 +28,30 @@ export default async function handler(
     req: VercelRequest,
     res: VercelResponse
 ) {
-    // Set CORS headers
-    res.setHeader('Access-Control-Allow-Origin', '*');
-    res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
-    res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
-
-    if (req.method === 'OPTIONS') {
-        return res.status(200).end();
-    }
+    if (applyCors(req, res, { methods: 'POST, OPTIONS' })) return;
 
     if (req.method !== 'POST') {
         return res.status(405).json({ error: 'Method not allowed' });
     }
 
     try {
-        const { guest_id, code } = req.body;
+        const { guest_id, code } = req.body || {};
 
         // Validate inputs
-        if (!guest_id) {
+        if (!guest_id || typeof guest_id !== 'string' || !UUID_RE.test(guest_id)) {
             return res.status(400).json({ error: 'Guest ID required' });
         }
 
-        if (!code || code.length !== 6) {
+        if (typeof code !== 'string' || !/^\d{6}$/.test(code)) {
             return res.status(400).json({ error: 'Valid 6-digit code required' });
+        }
+
+        const ipHash = hashIP(getClientIP(req as any).ip);
+        if (!(await allow('verify-code:ip', ipHash, PER_IP_ATTEMPTS, 600_000))) {
+            return res.status(429).json({ error: 'Too many attempts. Try again later.' });
+        }
+        if (!(await allow('verify-code:guest', guest_id, PER_GUEST_ATTEMPTS, 600_000))) {
+            return res.status(429).json({ error: 'Too many attempts. Request a new code.' });
         }
 
         // Hash the provided code

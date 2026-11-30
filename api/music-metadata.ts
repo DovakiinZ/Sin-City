@@ -1,4 +1,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
+import { applyCors } from './lib/cors.js';
+import { allow } from './lib/rate-limit.js';
+import { getClientIP, hashIP } from './lib/ip-utils.js';
 
 interface MusicMetadata {
     url: string;
@@ -277,29 +280,38 @@ function createAppleMusicFallback(url: string): MusicMetadata | null {
  * Detect platform from URL
  */
 function detectPlatform(url: string): 'spotify' | 'youtube' | 'apple' | null {
-    if (url.includes('spotify.com')) return 'spotify';
-    if (url.includes('youtube.com') || url.includes('youtu.be') || url.includes('music.youtube.com')) return 'youtube';
-    if (url.includes('music.apple.com')) return 'apple';
+    // Match on the parsed hostname, not a substring: `https://evil.test/?x=spotify.com`
+    // passed the old includes() check and was then accepted as a music link.
+    let host: string;
+    try {
+        const u = new URL(url);
+        if (u.protocol !== 'https:' && u.protocol !== 'http:') return null;
+        host = u.hostname.toLowerCase().replace(/^www\./, '');
+    } catch {
+        return null;
+    }
+    const isHost = (domain: string) => host === domain || host.endsWith(`.${domain}`);
+    if (isHost('spotify.com')) return 'spotify';
+    if (isHost('youtube.com') || isHost('youtu.be')) return 'youtube';
+    if (isHost('apple.com') && host.startsWith('music.')) return 'apple';
     return null;
 }
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
-    // CORS headers
-    res.setHeader('Access-Control-Allow-Origin', '*');
-    res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
-    res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
-
-    if (req.method === 'OPTIONS') {
-        return res.status(200).end();
-    }
+    if (applyCors(req, res, { methods: 'POST, OPTIONS' })) return;
 
     if (req.method !== 'POST') {
         return res.status(405).json({ error: 'Method not allowed' });
     }
 
-    const { url } = req.body;
-    if (!url || typeof url !== 'string') {
+    const { url } = req.body || {};
+    if (!url || typeof url !== 'string' || url.length > 2048) {
         return res.status(400).json({ error: 'URL required' });
+    }
+
+    // Each call fans out to third-party oEmbed endpoints.
+    if (!(await allow('music-metadata', hashIP(getClientIP(req as any).ip), 60, 3600_000))) {
+        return res.status(429).json({ error: 'Too many requests' });
     }
 
     const platform = detectPlatform(url);

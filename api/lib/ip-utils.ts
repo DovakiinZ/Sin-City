@@ -1,7 +1,10 @@
 import crypto from 'node:crypto';
 
 // Environment variables for security
-const IP_SALT = process.env.IP_HASH_SALT || 'sin-city-guest-salt-2024';
+// Fail closed: with a known fallback salt every ip_hash is reversible by
+// brute-forcing the 2^32 IPv4 space, so an unset env var must not silently
+// downgrade to a published constant.
+const IP_SALT = process.env.IP_HASH_SALT || '';
 
 // Private IP ranges to filter out
 const PRIVATE_IP_PATTERNS = [
@@ -182,6 +185,7 @@ export function isPrivateIP(ip: string): boolean {
  * This is safe to return to clients for deduplication
  */
 export function hashIP(ip: string): string {
+    if (!IP_SALT) throw new Error('IP_HASH_SALT is not configured');
     return crypto
         .createHash('sha256')
         .update(ip + IP_SALT)

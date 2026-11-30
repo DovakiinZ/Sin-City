@@ -1,4 +1,5 @@
 // api/lib/verification-state.ts
+import crypto from 'node:crypto';
 export type AccountStatus = 'active' | 'verification_overdue' | 'suspended';
 export type Channel = 'email' | 'phone';
 
@@ -59,4 +60,6 @@ export function canResendUser(row: VerificationRow, nowIso: string): { ok: boole
 }
 export function otpAttemptsExceeded(row: VerificationRow): boolean { return row.otp_attempts >= MAX_OTP_ATTEMPTS; }
 export function stageBit(stage: 1 | 2 | 3): number { return 1 << (stage - 1); }
-export function generateOtp(): string { return String(Math.floor(100000 + Math.random() * 900000)); }
+// CSPRNG: Math.random() is a seeded PRNG whose future output can be derived
+// from a few observed values, which for an OTP means guessable codes.
+export function generateOtp(): string { return String(crypto.randomInt(100000, 1000000)); }

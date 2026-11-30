@@ -1,10 +1,18 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { createHash, randomBytes } from 'node:crypto';
+import { createClient } from '@supabase/supabase-js';
+import { applyCors } from './lib/cors.js';
+import { allow } from './lib/rate-limit.js';
 
 // ============================================================
 // IP UTILITIES (inlined)
 // ============================================================
-const IP_SALT = process.env.IP_HASH_SALT || 'sin-city-guest-salt-2024';
+// Fail closed: a hard-coded fallback salt makes every ip_hash reversible by
+// anyone who has seen this source (the IPv4 space is brute-forceable in
+// seconds), which defeats the whole point of hashing them.
+const IP_SALT = process.env.IP_HASH_SALT || '';
+const supabaseUrl = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || '';
+const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
 const PRIVATE_IP_PATTERNS = [
     /^127\./, /^10\./, /^172\.(1[6-9]|2[0-9]|3[01])\./,
     /^192\.168\./, /^169\.254\./, /^fc00:/i, /^fd00:/i,
@@ -208,17 +216,15 @@ export default async function handler(
     req: VercelRequest,
     res: VercelResponse
 ) {
-    // CORS headers
-    res.setHeader('Access-Control-Allow-Origin', '*');
-    res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
-    res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
-
-    if (req.method === 'OPTIONS') {
-        return res.status(200).end();
-    }
+    if (applyCors(req, res, { methods: 'POST, OPTIONS' })) return;
 
     if (req.method !== 'POST') {
         return res.status(405).json({ error: 'Method not allowed. Use POST.' });
+    }
+
+    if (!IP_SALT) {
+        console.error('[identity-init] IP_HASH_SALT is not configured');
+        return res.status(500).json({ success: false, error: 'Server configuration error' });
     }
 
     try {
@@ -274,8 +280,12 @@ export default async function handler(
 
         // =====================================================================
         // IDENTITY RESOLUTION
-        // This will be called via Supabase RPC from the client
-        // For now, we return the data needed for the client to call resolve_anon_identity
+        // Resolved HERE, with the service key. These parameters (real IP, ip
+        // hash, ISP, VPN/Tor verdicts) are abuse-control signals: handing them
+        // to the browser so it can pass them into resolve_anon_identity let
+        // any visitor set vpn_detected=false, attribute their activity to
+        // someone else's IP, or pick an ip_hash that evades rate limits and
+        // IP bans. The browser now only learns the outcome.
         // =====================================================================
 
         const response: IdentityResponse = {
@@ -297,32 +307,46 @@ export default async function handler(
             },
         };
 
-        // Prepare data for Supabase RPC call
-        const identityParams = {
-            p_anon_token: anon_token || null,
-            p_fingerprint: fingerprint || null,
-            p_session_id: session_id || null,
-            p_device_info: device_info || {},
-            p_ip_address: realIp, // Plain IP for server-side storage
-            p_ip_hash: ipHash,
-            p_country: country,
-            p_city: city,
-            p_isp: isp,
-            p_vpn_detected: vpnDetected,
-            p_tor_detected: torDetected,
-            p_legacy_guest_id: body.legacy_guest_id || null, // New parameter for migration
-        };
+        // Resolve the identity server-side with the service key.
+        let identity: Record<string, unknown> | null = null;
+        if (!supabaseUrl || !supabaseServiceKey) {
+            console.error('[identity-init] Supabase service config missing');
+            return res.status(500).json({ success: false, error: 'Server configuration error' });
+        }
+        try {
+            const sb = createClient(supabaseUrl, supabaseServiceKey, { auth: { persistSession: false } });
+            const { data, error } = await sb.rpc('resolve_anon_identity', {
+                p_anon_token: typeof anon_token === 'string' && anon_token.length <= 128 ? anon_token : null,
+                p_fingerprint: typeof fingerprint === 'string' && fingerprint.length <= 256 ? fingerprint : null,
+                p_session_id: typeof session_id === 'string' && session_id.length <= 128 ? session_id : null,
+                p_device_info: device_info && typeof device_info === 'object' ? device_info : {},
+                p_ip_address: realIp, // server-observed, never client-supplied
+                p_ip_hash: ipHash,
+                p_country: country,
+                p_city: city,
+                p_isp: isp,
+                p_vpn_detected: vpnDetected,
+                p_tor_detected: torDetected,
+                p_legacy_guest_id: typeof body.legacy_guest_id === 'string' ? body.legacy_guest_id : null,
+            });
+            if (error) throw error;
+            identity = data || null;
+        } catch (e) {
+            console.error('[identity-init] resolve_anon_identity failed:', e);
+            return res.status(502).json({ success: false, error: 'Identity resolution failed' });
+        }
 
-        // Return response with identity params for client RPC call
+        // Return only the resolved outcome plus client-safe geo.
         return res.status(200).json({
             ...response,
+            _server_data: undefined,
+            anon_token: (identity?.anon_token as string) || response.anon_token,
             // Rich network profile (safe subset for client persistence)
             proxy_detected: proxyDetected,
             hosting_detected: hostingDetected,
             mobile_detected: mobileDetected,
             network_info: networkInfo,
-            // Include params for client to call resolve_anon_identity
-            _identity_params: identityParams,
+            identity,
         });
 
     } catch (error) {

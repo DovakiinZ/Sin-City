@@ -38,15 +38,9 @@
 
 <body>
   <div id="root"></div>
-  <!-- Buffer polyfill for gray-matter library -->
-  <script>
-    if (typeof window.Buffer === 'undefined') {
-      window.Buffer = {
-        isBuffer: function () { return false; },
-        from: function (data) { return new Uint8Array(data); }
-      };
-    }
-  </script>
+  <!-- Buffer polyfill lives in src/polyfills.ts (imported first by main.tsx).
+       Keeping it out of an inline <script> lets the CSP drop 'unsafe-inline'
+       from script-src, which is what makes the policy useful against XSS. -->
   <script type="module" src="/src/main.tsx"></script>
 </body>
 

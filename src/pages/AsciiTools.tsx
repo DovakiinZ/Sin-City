@@ -13,6 +13,7 @@ import { Upload, FileText, Image as ImageIcon, Copy, Check, Download, Zap, Setti
 import { useToast } from "@/hooks/use-toast";
 import { Card, CardContent } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
+import { sanitizeAsciiHtml } from "@/lib/sanitize";
 
 
 
@@ -372,7 +373,7 @@ export default function AsciiTools() {
                                         <ScrollArea className="flex-1 w-full h-full p-4">
                                             {mode === 'color' && output.html ? (
                                                 <div
-                                                    dangerouslySetInnerHTML={{ __html: output.html! }}
+                                                    dangerouslySetInnerHTML={{ __html: sanitizeAsciiHtml(output.html) }}
                                                     style={{ lineHeight: 1, letterSpacing: 0, fontFamily: '"Courier New", Courier, monospace', fontSize: '10px' }}
                                                 />
                                             ) : (

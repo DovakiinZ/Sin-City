@@ -2,6 +2,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { getServiceClient } from '../lib/verification-db.js';
 import { renderActivityEmail, type EmailNotification } from '../lib/notification-email.js';
+import { secretMatches } from './lib/rate-limit.js';
 
 const APP_URL = process.env.APP_URL || 'https://cicada.city';
 const MAX_BATCH = 200;
@@ -59,7 +60,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
   // ---- cron (Bearer CRON_SECRET) ----
   if (action === 'cron') {
-    if ((req.headers.authorization || '') !== `Bearer ${process.env.CRON_SECRET}`) {
+    if (!process.env.CRON_SECRET
+        || !secretMatches(req.headers.authorization || '', `Bearer ${process.env.CRON_SECRET}`)) {
       return res.status(401).json({ error: 'unauthorized' });
     }
     try {

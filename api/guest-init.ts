@@ -1,10 +1,13 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { createHash } from 'node:crypto';
+import { applyCors } from './lib/cors.js';
+import { allow } from './lib/rate-limit.js';
 
 // ============================================================
 // IP UTILITIES (inlined to avoid import resolution issues)
 // ============================================================
-const IP_SALT = process.env.IP_HASH_SALT || 'sin-city-guest-salt-2024';
+// Fail closed — see api/lib/ip-utils.ts.
+const IP_SALT = process.env.IP_HASH_SALT || '';
 
 const PRIVATE_IP_PATTERNS = [
     /^127\./, /^10\./, /^172\.(1[6-9]|2[0-9]|3[01])\./,
@@ -182,17 +185,26 @@ async function lookupGeo(ip: string, headers: Record<string, string | string[] |
 // HANDLER
 // ============================================================
 export default async function handler(req: VercelRequest, res: VercelResponse) {
-    res.setHeader('Access-Control-Allow-Origin', '*');
-    res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
-    res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
-
-    if (req.method === 'OPTIONS') return res.status(200).end();
+    if (applyCors(req, res, { methods: 'GET, OPTIONS' })) return;
     if (req.method !== 'GET') return res.status(405).json({ error: 'Method not allowed' });
 
-    const debugMode = req.query.debug_ip === '1';
+    if (!IP_SALT) {
+        console.error('[guest-init] IP_HASH_SALT is not configured');
+        return res.status(500).json({ error: 'Server configuration error' });
+    }
+
+    // The debug view echoes every inbound header back to the caller, which is
+    // a reconnaissance aid; keep it for local work only.
+    const debugMode = req.query.debug_ip === '1' && process.env.NODE_ENV !== 'production';
 
     try {
         const { ip, realIp, source, isPrivate: priv, allHeaders } = getClientIP(req as any);
+
+        // Each non-private hit costs two third-party geo lookups; cap per IP so
+        // the endpoint cannot be used as a free geo-IP proxy at our expense.
+        if (!priv && !(await allow('guest-init', hashIP(ip), 60, 3600_000))) {
+            return res.status(429).json({ error: 'Too many requests' });
+        }
 
         if (priv) {
             const result: any = {

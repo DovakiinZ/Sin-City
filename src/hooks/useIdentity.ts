@@ -249,25 +249,14 @@ export function useIdentity(): IdentityResult {
                 console.warn('[Identity] API call failed, using RPC only:', apiError);
             }
 
-            // Call resolve_anon_identity RPC
-            const { data: identityResult, error: rpcError } = await supabase.rpc('resolve_anon_identity', {
-                p_anon_token: storedToken,
-                p_fingerprint: fingerprint,
-                p_session_id: sessionId,
-                p_device_info: deviceInfo,
-                p_ip_address: serverData?._identity_params?.p_ip_address || null,
-                p_ip_hash: serverData?._identity_params?.p_ip_hash || null,
-                p_country: serverData?.country || null,
-                p_city: serverData?.city || null,
-                p_isp: serverData?._identity_params?.p_isp || null,
-                p_vpn_detected: serverData?._identity_params?.p_vpn_detected || false,
-                p_tor_detected: serverData?._identity_params?.p_tor_detected || false,
-                p_legacy_guest_id: legacyGuestId, // Send legacy ID to RPC
-            });
-
-            if (rpcError) {
-                throw new Error(rpcError.message);
-            }
+            // Identity is resolved server-side by /api/identity-init, which calls
+            // resolve_anon_identity with the service key. The browser must never
+            // supply ip_address / ip_hash / isp / vpn_detected / tor_detected —
+            // those are abuse-control signals, and a client that can set them can
+            // evade IP bans, rate limits and the VPN gate. resolve_anon_identity is
+            // no longer granted to anon/authenticated, so there is no fallback path
+            // that bypasses the server.
+            const identityResult = serverData?.identity;
 
             if (!identityResult?.success) {
                 throw new Error(identityResult?.error || 'Identity resolution failed');

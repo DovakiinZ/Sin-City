@@ -1,6 +1,9 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { createHash } from 'node:crypto';
 import { promises as dns } from 'node:dns';
+import { applyCors } from './lib/cors.js';
+import { allow } from './lib/rate-limit.js';
+import { getClientIP, hashIP } from './lib/ip-utils.js';
 
 // ============================================================
 // EMAIL INTELLIGENCE
@@ -89,14 +92,18 @@ async function lookupGravatar(hash: string): Promise<{ has: boolean; name: strin
 }
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
-    res.setHeader('Access-Control-Allow-Origin', '*');
-    res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
-    res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
-
-    if (req.method === 'OPTIONS') return res.status(200).end();
+    if (applyCors(req, res, { methods: 'POST, OPTIONS' })) return;
     if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed. Use POST.' });
 
     try {
+        // Unauthenticated, and each call performs DNS resolution plus two
+        // outbound Gravatar requests for an attacker-chosen domain/address.
+        // Capped per IP so it cannot be driven as a scanning or enumeration
+        // proxy, or used to probe which addresses have Gravatar profiles.
+        if (!(await allow('email-check', hashIP(getClientIP(req as any).ip), 30, 3600_000))) {
+            return res.status(429).json({ error: 'Too many requests' });
+        }
+
         const body = req.body || {};
         const email = normalizeEmail(body.email);
 

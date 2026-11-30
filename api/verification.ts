@@ -5,6 +5,8 @@ import { getServiceClient, getVerification, updateVerification, logEvent, hashOt
 import { canResendUser, generateOtp, OTP_TTL_MS, otpAttemptsExceeded, dueReminderStage, stageBit, remainingMs, GRACE_MS } from '../lib/verification-state.js';
 import { sendOtpEmail, sendReminderEmail, sendVerifyLoginEmail } from '../lib/verification-email.js';
 import { getClientIP, hashIP } from './lib/ip-utils.js';
+import { applyCors } from './lib/cors.js';
+import { secretMatches } from './lib/rate-limit.js';
 
 const url = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || '';
 const anon = process.env.VITE_SUPABASE_ANON_KEY || '';
@@ -28,10 +30,7 @@ async function ipAllowed(ipHash: string): Promise<boolean> {
 function validEmail(e: string) { return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(e); }
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
-  if (req.method === 'OPTIONS') return res.status(200).end();
+  if (applyCors(req, res, { methods: 'GET, POST, OPTIONS', allowAuth: true })) return;
 
   const action = (req.query.action as string | undefined) || req.body?.action;
 
@@ -288,7 +287,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
   // ---- cron ----
   if (action === 'cron') {
-    if ((req.headers.authorization || '') !== `Bearer ${process.env.CRON_SECRET}`)
+    // Constant-time, and fails closed when CRON_SECRET is unset (a plain !==
+    // against `Bearer undefined` would otherwise be matchable).
+    if (!secretMatches(req.headers.authorization || '', `Bearer ${process.env.CRON_SECRET || ''}`)
+        || !process.env.CRON_SECRET)
       return res.status(401).json({ error: 'unauthorized' });
 
     try {
