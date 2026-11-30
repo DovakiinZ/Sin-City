@@ -294,6 +294,33 @@ and the fifth pass's C1-C3 / H1-H14 / M1-M10. Not independently verified — the
 was no database access at any point, so the verification queries at the foot of
 each migration remain the only evidence.
 
+## Coverage: complete (2026-11-30)
+Every directory in the tree has now been read in full, by me or by one of seven
+parallel reviewers:
+
+| Surface | Covered by |
+|---|---|
+| `api/` (12 functions), `lib/` | me, three passes |
+| `supabase/*.sql` (~100 files) | reviewer + my four passes |
+| `src/components/admin/` (19 files) | reviewer |
+| auth + account lifecycle, `src/context/` | reviewer |
+| `src/hooks/`, `src/utils/`, `src/lib/`, `src/data/` | reviewer |
+| chat / messaging / media / comments / social / editor | reviewer |
+| remaining `src/pages/` (14 files) | reviewer |
+| remaining `src/components/` + settings/bookmarks/analytics/notifications/tags/effects | reviewer |
+| `src/components/ui/` (50 shadcn primitives) | me — one dead sink (`chart.tsx`), one `<img src>`/`<video src>`, no finding |
+| `public/`, `bin/`, root configs, deps, git history, headers | me |
+
+Last thread closed: `AsciiLightbox` passes an attachment url to `MusicEmbed`,
+and `MusicEmbed` never puts the `url` prop in an iframe `src` — every branch
+regex-extracts an id, and the one Apple path that used `metadata.embed_url` now
+goes through `isSafeMusicUrl`. No finding.
+
+Seven migrations applied: `2026-11-30` through `-30g`.
+Totals: 4 critical + 8 high (pass 1), 2 (pass 2), 1 (pass 3), 7 (pass 4),
+3 critical + 14 high + 10 medium (pass 5), 4 (pass 6). 20 -> 0 production
+dependency advisories. 32 -> 62 tests. CI gate added and self-tested.
+
 ## Still open
 
 ### Needs the Vercel dashboard
