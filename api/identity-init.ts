@@ -3,6 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { createClient } from '@supabase/supabase-js';
 import { getClientIP, hashIP } from '../lib/ip-utils.js';
 import { applyCors } from '../lib/cors.js';
+import { allow } from '../lib/rate-limit.js';
 import { lookupNetwork, toNetworkInfo } from '../lib/network.js';
 
 const supabaseUrl = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || '';
@@ -65,6 +66,13 @@ export default async function handler(
         const ipResult = getClientIP(req as any);
         const { ip, realIp, source, isPrivate } = ipResult;
         const ipHash = hashIP(ip);
+
+        // This is the most expensive unauthenticated route in the API: every
+        // call does two third-party geo lookups and a service-role write via
+        // resolve_anon_identity. guest-init was capped and this was not.
+        if (!isPrivate && !(await allow('identity-init', ipHash, 60, 3600_000))) {
+            return res.status(429).json({ success: false, error: 'Too many requests' });
+        }
 
         // Get geo data (skip for private IPs)
         let country = 'Unknown';

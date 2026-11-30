@@ -76,19 +76,27 @@ export async function addPostToDb(post: DbPost): Promise<DbPost | null> {
     throw new Error("Supabase is not configured. Please set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY in your .env file");
   }
 
-  // Attach current Supabase user id if available
-  let user_id: string | null = post.user_id ?? null;
+  // The session decides authorship. This previously fell back to a
+  // client-supplied post.user_id when there was no session, which would let a
+  // caller author a post as another account wherever the INSERT policy does not
+  // itself pin user_id to auth.uid().
+  let user_id: string | null = null;
   try {
     const { data: userData } = await supabase.auth.getUser();
-    user_id = userData?.user?.id ?? user_id ?? null;
+    user_id = userData?.user?.id ?? null;
   } catch (error) {
     // Silently handle auth errors - user may not be logged in
     // This is expected behavior and not an error condition
   }
 
+  // is_pinned / view_count / hidden are display and abuse controls, not content;
+  // the feed orders on them, so they are server-owned and stripped here.
+  const { is_pinned, view_count, hidden, ...authored } =
+    post as Record<string, unknown>;
+
   const { data, error } = await supabase
     .from("posts")
-    .insert({ ...post, user_id })
+    .insert({ ...authored, user_id })
     .select()
     .single();
 

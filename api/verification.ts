@@ -6,7 +6,7 @@ import { canResendUser, generateOtp, OTP_TTL_MS, otpAttemptsExceeded, dueReminde
 import { sendOtpEmail, sendReminderEmail, sendVerifyLoginEmail } from '../lib/verification-email.js';
 import { getClientIP, hashIP } from '../lib/ip-utils.js';
 import { applyCors } from '../lib/cors.js';
-import { secretMatches } from '../lib/rate-limit.js';
+import { secretMatches, allow } from '../lib/rate-limit.js';
 
 const url = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || '';
 const anon = process.env.VITE_SUPABASE_ANON_KEY || '';
@@ -81,6 +81,42 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     } catch (e) {
       console.error('[send-otp]', e);
       return res.status(200).json({ ok: true });
+    }
+  }
+
+  // ---- resolve-login-email ----
+  // Login-by-username used to call the get_email_from_username RPC straight
+  // from the browser. That function is SECURITY DEFINER over auth.users and was
+  // GRANTed to `anon`, so anyone holding the public anon key could walk the
+  // public username list and harvest every account's email address, with the
+  // NULL-vs-value response doubling as an existence oracle.
+  //
+  // Resolving here instead puts three things in the way that PostgREST could
+  // not: the origin allowlist, a per-IP rate limit, and a generic failure that
+  // does not distinguish "no such username" from "username has no email". One
+  // interactive login still works; enumerating 10k usernames does not.
+  if (action === 'resolve-login-email') {
+    if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
+    const generic = () => res.status(200).json({ email: null });
+    try {
+      const username = String(req.body?.username || '').trim();
+      // profiles.username is slugged; anything else cannot be a username.
+      if (!username || username.length > 64 || !/^[A-Za-z0-9_.-]+$/.test(username)) return generic();
+
+      const ipHash = hashIP(getClientIP(req).ip);
+      if (!(await allow('resolve-login-email:ip', ipHash, 20, 3600_000))) {
+        return res.status(429).json({ error: 'Too many attempts. Try again later.' });
+      }
+
+      const sb = getServiceClient();
+      const { data: prof } = await sb.from('profiles').select('id').eq('username', username).maybeSingle();
+      if (!prof?.id) return generic();
+
+      const { data: authUser } = await sb.auth.admin.getUserById(prof.id);
+      return res.status(200).json({ email: authUser?.user?.email ?? null });
+    } catch (e) {
+      console.error('[resolve-login-email]', e);
+      return generic();
     }
   }
 

@@ -85,15 +85,9 @@ export function useSupabasePosts() {
                 // Collect user IDs to fetch profiles
                 const userIds = [...new Set(filteredPosts.map((p: any) => p.user_id).filter(Boolean))];
 
-                // Collect author names that might need matching
-                const authorNames = [...new Set(filteredPosts
-                    .filter((p: any) => !p.user_id && p.author_name)
-                    .map((p: any) => p.author_name.toLowerCase()))];
-
                 const profilesMap = new Map();
-                const profilesByDisplayName = new Map();
 
-                // Only fetch profiles we need - by user_id or by matching author_name
+                // Only profiles referenced by a real user_id are fetched.
                 if (userIds.length > 0) {
                     const { data: userProfiles } = await supabase
                         .from('profiles')
@@ -107,41 +101,29 @@ export function useSupabasePosts() {
                     }
                 }
 
-                // If there are orphaned posts (no user_id), try to match by display_name
-                if (authorNames.length > 0) {
-                    const { data: matchedProfiles } = await supabase
-                        .from('profiles')
-                        .select('id, username, display_name, avatar_url, last_seen, role')
-                        .or(authorNames.map(n => `display_name.ilike.${n},username.ilike.${n}`).join(','));
-
-                    if (matchedProfiles) {
-                        matchedProfiles.forEach(p => {
-                            if (p.display_name) {
-                                profilesByDisplayName.set(p.display_name.toLowerCase(), p);
-                            }
-                            if (p.username) {
-                                profilesByDisplayName.set(p.username.toLowerCase(), p);
-                            }
-                        });
-                    }
-                }
+                // Identity is resolved ONLY by user_id.
+                //
+                // This used to fall back to matching profiles on author_name, a
+                // column the client sets freely and nothing in the database ties
+                // to an identity. Anonymous posting is enabled, so a visitor
+                // could post with author_name set to an admin's username and the
+                // feed would attach that admin's avatar, username and role — and
+                // PostCard renders the CEO/admin badge straight off author_role.
+                // That is impersonation of staff to every reader.
 
                 // Map the data to include author_avatar and author_username
                 const postsWithAvatars = filteredPosts.map((post: any) => {
-                    // First try to find profile by user_id
-                    let profile = profilesMap.get(post.user_id);
-
-                    // If no profile found by user_id, try by author_name (display_name)
-                    if (!profile && post.author_name) {
-                        profile = profilesByDisplayName.get(post.author_name.toLowerCase());
-                    }
+                    // Only a real user_id links a post to a profile.
+                    const profile = profilesMap.get(post.user_id);
 
                     return {
                         ...post,
                         author_avatar: profile?.avatar_url || post.author_avatar || null,
                         author_username: profile?.username || null,
                         author_last_seen: profile?.last_seen || null,
-                        author_role: profile?.role || null,
+                        // Guarded by the user_id lookup above: a post with no
+                        // user_id gets no role, so no badge can be spoofed.
+                        author_role: post.user_id ? (profile?.role || null) : null,
                         // Overwrite author_name with proper username if available
                         author_name: profile?.username || post.author_name || "Anonymous",
                         // Include guest anonymous_id for admin display
@@ -221,10 +203,31 @@ export function useSupabasePosts() {
     return { posts, loading, error };
 }
 
+// Columns a client is allowed to set when creating a post. is_pinned,
+// view_count and hidden are display/abuse controls: the feed orders by
+// `is_pinned desc` and getPopularPosts orders by view_count, so letting the
+// browser set them meant any visitor could pin their own post above everything
+// for every reader, or fake its way to the top of "popular".
+const CLIENT_INSERTABLE_POST_FIELDS = [
+    'title', 'content', 'excerpt', 'slug', 'tags', 'category',
+    'author_name', 'user_id', 'guest_id', 'guest_identifier',
+    'draft', 'status', 'is_html', 'isHtml', 'text_align', 'textAlign',
+    'media_urls', 'media_type', 'music_url', 'music_metadata',
+    'is_registered_only', 'parent_id', 'thread_id', 'reply_to',
+] as const;
+
+function pickInsertableFields(post: Record<string, unknown>): Record<string, unknown> {
+    const out: Record<string, unknown> = {};
+    for (const k of CLIENT_INSERTABLE_POST_FIELDS) {
+        if (k in post && post[k] !== undefined) out[k] = post[k];
+    }
+    return out;
+}
+
 export async function createPost(post: Omit<Post, "id" | "created_at" | "updated_at">, pollData?: PollData) {
     const { data, error } = await supabase
         .from("posts")
-        .insert([post])
+        .insert([pickInsertableFields(post as unknown as Record<string, unknown>)])
         .select()
         .single();
 

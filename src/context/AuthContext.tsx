@@ -164,11 +164,24 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
         // Check if input is a username (doesn't contain @)
         if (!emailOrUsername.includes('@')) {
-          // Use RPC function to get email from username
-          const { data: userEmail, error: rpcError } = await supabase
-            .rpc('get_email_from_username', { input_username: emailOrUsername });
+          // Resolved server-side. The old path called the get_email_from_username
+          // RPC directly, which is SECURITY DEFINER over auth.users and was
+          // granted to `anon` — so anyone with the public anon key could walk
+          // the public username list and harvest every account's email. The API
+          // route resolves it behind the origin allowlist and a per-IP cap.
+          let userEmail: string | null = null;
+          try {
+            const res = await fetch('/api/verification?action=resolve-login-email', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ username: emailOrUsername }),
+            });
+            if (res.ok) userEmail = (await res.json())?.email ?? null;
+          } catch {
+            // fall through to the generic failure below
+          }
 
-          if (rpcError || !userEmail) {
+          if (!userEmail) {
             throw new Error("Invalid credentials");
           }
 

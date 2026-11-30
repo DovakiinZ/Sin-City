@@ -117,8 +117,23 @@ export function useMarkdownPreview() {
                     </div>
                 </div>`;
             })
-            // Links (only if not inside an HTML attribute like href="..." or src="...")
-            .replace(/(?<!["'])(https?:\/\/[^\s<]+)/g, '<span class="text-green-400 underline cursor-pointer" onclick="window.open(\'$1\', \'_blank\')">$1</span>');
+            // Links. This used to emit an inline onclick="window.open('$1', ...)".
+            // The escaping above covers only & < >, so a quote inside the URL
+            // closed the attribute and whatever followed became a live event
+            // handler — and MinimalPostForm stores this output as the post body,
+            // so the payload persisted. DOMPurify at render is the only thing
+            // that kept it from firing, which is one forgotten sanitiser call
+            // away from stored XSS. Emit a plain anchor, escaped for attribute
+            // context, with no handler at all.
+            .replace(/(?<!["'])(https?:\/\/[^\s<]+)/g, (_match, url: string) => {
+                const safe = String(url)
+                    .replace(/&/g, '&amp;')
+                    .replace(/"/g, '&quot;')
+                    .replace(/'/g, '&#39;')
+                    .replace(/</g, '&lt;')
+                    .replace(/>/g, '&gt;');
+                return `<a href="${safe}" target="_blank" rel="noopener noreferrer nofollow ugc" class="text-green-400 underline">${safe}</a>`;
+            });
 
         return result;
     }, []);
