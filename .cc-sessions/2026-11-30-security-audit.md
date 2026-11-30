@@ -272,22 +272,45 @@ Vercel and delete `VITE_GIPHY_API_KEY`; if you would rather keep the slot free
 than close a quota-abuse issue, reverting `api/giphy.ts` and the three client
 call sites is the whole change.
 
-## Still open / next session
-1. **Run `supabase/2026-11-30d-close-remaining.sql`** - closes S5 and the email
-   exposure. Until it runs, the forensic-log write primitive is live.
-2. **Smoke-test an anonymous visit, and the GIF picker.** Still the
-   highest-risk regression surface, and now also the one place a real browser is
-   needed: the react-router 7 upgrade typechecks, builds and bundles, but no
-   route has been clicked through, and the GIF pickers moved to a new endpoint.
-3. **Rotate the Supabase service-role key and the Resend key.** Hygiene, given
-   how long the guest tables were reachable by `anon`.
-4. **Reimplement old-post claiming server-side**, if it is wanted - see S5.
-5. **Decide on the VPN gate (S3).** It is advisory only. Making it enforcing is
-   a product decision with real false-positive risk, so it was left alone - your
-   own `7b689e0` already had to stop blocking on ip-api's hosting flag.
-6. Consider Vercel WAF / BotID in front of the public API routes.
+## Migrations applied
+All four are in: `2026-11-30-security-hardening.sql`,
+`-30b-guest-upsert-reconcile.sql`, `-30c-second-pass-fixes.sql`,
+`-30d-close-remaining.sql`. `-30d` failed on first attempt with `42P13`
+(`CREATE OR REPLACE` cannot change a `RETURNS TABLE` shape) and succeeded after
+the fix in `8fe57ed`.
 
-### Cannot be closed from a session
-Key rotation, the WAF, and setting `GIPHY_API_KEY` all need the Vercel and
-Supabase dashboards. The anonymous-visit smoke test needs a browser against
-production. Everything else on the original list is now code or SQL in the repo.
+Findings C1-C4, H1-H8, S1, S2 and S5 are closed. S3 and S4 were reported;
+S4 is now closed in code and needs one env var set.
+
+Still not verified from a session: there was never database or Vercel access, so
+the SQL is verified-by-design. The verification queries at the foot of each
+migration are the only evidence.
+
+## Still open
+
+### Needs the Vercel dashboard — one of these is urgent
+1. **Set `GIPHY_API_KEY` in Vercel, and delete `VITE_GIPHY_API_KEY`.** The GIF
+   pickers now call `/api/giphy`, which returns 500 until that variable exists.
+   **The GIF picker is broken in production until this is done.** The old
+   `VITE_` variable no longer does anything except sit in the bundle.
+2. **Rotate the Supabase service-role key and the Resend key.** Hygiene, given
+   how long the guest tables were reachable by `anon`.
+3. Consider Vercel WAF / BotID in front of the public API routes.
+
+### Needs a browser
+4. **Smoke-test an anonymous visit and the GIF picker.** Guest creation goes
+   through `guest_self_upsert`, identity resolves server-side, and
+   `react-router` went to 7 — that upgrade typechecks, builds and bundles, but
+   no route has been clicked through.
+
+### Decisions, not defects
+5. **Old-post claiming** stopped with S5. It rode on
+   `log_guest_security_with_claim`, which the client calls but which is not
+   defined anywhere in this repo, so its logic could not be ported. Needs
+   rebuilding server-side if the behaviour is wanted.
+6. **The VPN gate (S3) is advisory only.** Making it enforcing carries real
+   false-positive risk - `7b689e0` already had to stop blocking on ip-api's
+   hosting flag.
+7. **`api/` is at 12 functions of 12.** The Giphy proxy took the last slot.
+   Reverting `api/giphy.ts` plus its three call sites is the whole change if the
+   headroom is worth more than closing a quota-abuse issue.
