@@ -1,7 +1,8 @@
 import type {
-  EngineEvent, EngineProgressPayload, EngineStatePayload, PlayerEngine, PlayerTrack,
+  EngineEvent, EngineStatePayload, PlayerEngine, PlayerTrack,
 } from './types';
 import { spotifyUri } from './resolve';
+import { isTrackEnded, normaliseProgress, type TimeUnit } from './progress';
 
 const API_SRC = 'https://open.spotify.com/embed/iframe-api/v1';
 let apiPromise: Promise<any> | null = null;
@@ -21,19 +22,19 @@ function loadApi(): Promise<any> {
 }
 
 /**
- * Spotify reports position/duration in milliseconds. Anything above this
- * threshold is therefore ms, not seconds — a track longer than ~2.8 hours
- * would be misread, which no row in music_links is.
+ * Spotify reports position and duration in milliseconds. This is declared once
+ * for the engine rather than sniffed per value: sniffing gave the two fields of
+ * a single payload different scales, which fired a false end-of-track on every
+ * song. See tests/player-progress.test.ts.
  */
-const MS_THRESHOLD = 10_000;
-const toSeconds = (n: number): number =>
-  !Number.isFinite(n) || n <= 0 ? 0 : n > MS_THRESHOLD ? n / 1000 : n;
+const UNIT: TimeUnit = 'ms';
 
 export function createSpotifyEngine(): PlayerEngine {
   const listeners = new Map<EngineEvent, Set<(p?: unknown) => void>>();
   let controller: any = null;
   let destroyed = false;
-  let sawFirstUpdate = false;
+  /** Reset on each load, so 'ended' fires at most once per track. */
+  let endedEmitted = false;
 
   const emit = (evt: EngineEvent, payload?: unknown) => {
     listeners.get(evt)?.forEach((cb) => cb(payload));
@@ -56,17 +57,19 @@ export function createSpotifyEngine(): PlayerEngine {
             ctrl.addListener?.('ready', () => emit('ready'));
             ctrl.addListener?.('playback_update', (e: any) => {
               const d = e?.data ?? {};
-              const position = toSeconds(Number(d.position));
-              const duration = toSeconds(Number(d.duration));
-              emit('progress', { position, duration } as EngineProgressPayload);
+              const progress = normaliseProgress(d.position, d.duration, UNIT);
+              emit('progress', progress);
               if (typeof d.isPaused === 'boolean') {
                 emit('state', { playing: !d.isPaused } as EngineStatePayload);
               }
-              // Spotify has no distinct 'ended' event; detect the boundary.
-              if (duration > 0 && position >= duration - 0.4 && sawFirstUpdate) {
+              // Spotify has no distinct 'ended' event, so the boundary is
+              // detected from progress. endedEmitted makes it fire at most once
+              // per track: repeated updates at the end would otherwise advance
+              // the queue several times.
+              if (!endedEmitted && isTrackEnded(progress.position, progress.duration)) {
+                endedEmitted = true;
                 emit('ended');
               }
-              sawFirstUpdate = true;
             });
             resolve();
           },
@@ -81,7 +84,7 @@ export function createSpotifyEngine(): PlayerEngine {
         return;
       }
       if (!controller) return;
-      sawFirstUpdate = false;
+      endedEmitted = false;
       controller.loadUri(uri);
       if (autoplay) {
         // loadUri does not autoplay; resume() after the embed swaps entity.
