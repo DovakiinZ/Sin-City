@@ -726,7 +726,6 @@ export default function CreatePost() {
                 guest_id: guest_id || null,
                 author_type: user_id ? 'user' : 'anon',
                 author_name: user?.username || user?.email || identity?.anon_id || "Anonymous",
-                author_email: user?.email || null,
                 author_avatar: user?.avatarDataUrl || null,
                 draft,
                 attachments: mediaFiles.length > 0 ? mediaFiles.map(m => ({ url: m.url, type: m.type })) : null,
@@ -836,7 +835,6 @@ export default function CreatePost() {
             const { threadId, posts } = await createThread(threadPosts, {
                 user_id: user?.id,
                 author_name: user?.username || user?.email || "Anonymous",
-                author_email: user?.email,
             });
 
             toast({ title: "Thread created!", description: `${posts?.length || 0} posts` });
