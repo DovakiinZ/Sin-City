@@ -147,18 +147,22 @@ constant. Changing `IP_HASH_SALT` invalidates all historical `ip_hash` values.
 - **A real audio spectrum is impossible for both engines.** Web Audio cannot
   read a cross-origin iframe, so there is no visualiser. Don't add one that
   fakes it with random numbers; it was considered and deliberately dropped.
-- **The music dock has not had a browser smoke test yet** (2026-12-01). It
-  builds and `npm run verify` passes, but three SDK behaviours are still
-  unconfirmed against a live player, and all three have a safe fallback in
-  place rather than a guess:
+- **The music dock is only partly browser-verified** (2026-12-01). `npm run
+  verify` passes and Spotify playback no longer auto-skips, but the full
+  7-point smoke test has not been completed. Of three SDK unknowns, one is now
+  settled and two remain, each with a safe fallback rather than a guess:
   1. **Spotify preview length for unauthenticated listeners** — undocumented.
      If it is a 30s preview, add a label to the dock; don't let copy promise
      full tracks.
   2. **Spotify volume** — `setVolume` is not in Spotify's documented controller
      methods, so `spotifyEngine.supportsVolume` is `false` and the dock
      disables its slider. If a volume method does exist, flip the flag.
-  3. **`playback_update` units** — assumed milliseconds and normalised by
-     `toSeconds()`, which guards both ways. If the dock's elapsed time runs
-     ~1000× too fast or slow, that is the function to fix.
+  3. ~~**`playback_update` units**~~ — **RESOLVED: milliseconds.** Confirmed by
+     a live bug, not by assumption: the first implementation sniffed the unit
+     per value against a 10000 threshold, which could only produce the observed
+     auto-skip if `duration` exceeded 10000 — i.e. ms. Normalisation now lives
+     in `src/lib/player/progress.ts`, where the unit is declared by the engine
+     and applied to the whole payload. **Never scale two fields of one progress
+     payload independently.**
   The 7-point smoke test is in
   `docs/superpowers/plans/2026-12-01-native-music-dock.md`, Task 11.
