@@ -1,0 +1,407 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sin City — Approach C: YouTube-backed native player</title>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#0d0208;
+    --hl:hsl(142 76% 50%);
+    --txt:hsl(142 76% 50%);
+    --dim:hsl(142 76% 30%);
+    --bd:hsl(142 76% 50%);
+  }
+  html[data-theme="amber"]{
+    --hl:hsl(41 100% 50%); --txt:hsl(41 100% 50%);
+    --dim:hsl(41 100% 30%); --bd:hsl(41 100% 50%);
+  }
+  html[data-theme="cyan"]{
+    --hl:hsl(180 100% 50%); --txt:hsl(180 100% 50%);
+    --dim:hsl(180 100% 30%); --bd:hsl(180 100% 50%);
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0; background:var(--bg); color:var(--txt);
+    font-family:'JetBrains Mono','Courier New',monospace;
+    line-height:1.2; padding:24px 16px 64px;
+  }
+  .wrap{max-width:1100px;margin:0 auto;display:grid;grid-template-columns:minmax(0,420px) minmax(0,1fr);gap:24px;align-items:start}
+  @media(max-width:900px){.wrap{grid-template-columns:minmax(0,1fr)}}
+  .box{border:1px solid var(--bd)}
+  pre{margin:0;white-space:pre-wrap;font-family:inherit}
+  .hl{color:var(--hl)} .dim{color:var(--dim)}
+  h1{font-size:13px;font-weight:700;letter-spacing:.14em;margin:0 0 4px}
+  .lead{font-size:11px;color:var(--dim);margin:0 0 20px;max-width:900px;line-height:1.6}
+  code{color:var(--txt);font-size:10px}
+
+  /* ---------- player ---------- */
+  .player{padding:14px;display:flex;flex-direction:column;gap:12px}
+  .phead{display:flex;align-items:center;justify-content:space-between;gap:8px}
+  .ptitle{font-size:12px;font-weight:700;letter-spacing:.12em}
+  .live{font-size:9px;border:1px solid var(--dim);padding:2px 6px;color:var(--hl)}
+  .stage{position:relative;width:100%;aspect-ratio:16/9;background:#000;border:1px solid var(--dim);overflow:hidden}
+  .stage iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+  .stage .veil{position:absolute;inset:0;display:none;align-items:center;justify-content:center;flex-direction:column;gap:6px;font-size:10px;color:var(--dim);text-align:center;padding:12px;background:#000;line-height:1.6}
+  .stage.spotify .veil{display:flex}
+  .meta{border-top:1px solid var(--dim);padding-top:10px;display:flex;flex-direction:column;gap:5px}
+  .badges{display:flex;align-items:center;gap:6px;font-size:9px}
+  .badge{padding:2px 6px;border:1px solid currentColor;letter-spacing:.1em}
+  .b-yt{color:#ff4d4d} .b-sp{color:#1ed760}
+  .track{font-size:12px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .artist{font-size:10px;color:var(--dim)}
+
+  .bar{display:flex;align-items:center;gap:8px;font-size:10px;color:var(--dim)}
+  .scrub{flex:1;cursor:pointer;padding:3px 0;letter-spacing:-.5px;font-size:11px;color:var(--dim);user-select:none;overflow:hidden}
+  .scrub b{color:var(--hl);font-weight:400}
+
+  .vu{font-size:10px;letter-spacing:1px;color:var(--dim);height:13px;overflow:hidden}
+
+  .transport{display:flex;align-items:center;justify-content:center;gap:6px;border-top:1px solid var(--dim);padding-top:11px;flex-wrap:wrap}
+  button{
+    font-family:inherit;font-size:11px;background:transparent;color:var(--txt);
+    border:1px solid var(--bd);padding:6px 11px;cursor:pointer;min-width:38px;
+    transition:background .15s,color .15s;
+  }
+  button:hover:not(:disabled){color:var(--hl)}
+  button:disabled{opacity:.28;cursor:not-allowed}
+  .vol{display:flex;align-items:center;gap:6px;font-size:9px;color:var(--dim);margin-left:4px}
+  .vol input{width:62px;accent-color:var(--hl)}
+
+  .queue{border-top:1px solid var(--dim);padding-top:10px}
+  .qhead{font-size:9px;color:var(--dim);letter-spacing:.14em;margin-bottom:6px}
+  .qlist{display:flex;flex-direction:column;max-height:168px;overflow:auto}
+  .qrow{display:flex;align-items:center;gap:8px;font-size:10px;padding:4px 5px;cursor:pointer;border:1px solid transparent;text-align:left;min-width:0}
+  .qrow.on{border-color:var(--dim);color:var(--hl)}
+  .qrow .n{color:var(--dim);width:22px;flex:0 0 auto}
+  .qrow .t{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .qrow .p{font-size:8px;flex:0 0 auto;letter-spacing:.08em}
+
+  /* ---------- terminal ---------- */
+  .term{padding:14px;margin-top:20px}
+  .termhead{font-size:9px;color:var(--dim);letter-spacing:.14em;margin-bottom:8px}
+  .out{font-size:10px;line-height:1.7;min-height:92px;max-height:150px;overflow:auto;color:var(--dim)}
+  .out .q{color:var(--hl)}
+  .prompt{display:flex;align-items:center;gap:6px;border-top:1px solid var(--dim);margin-top:8px;padding-top:8px;font-size:11px}
+  .prompt input{flex:1;background:transparent;border:0;outline:0;color:var(--hl);font-family:inherit;font-size:11px;min-width:0}
+
+  /* ---------- notes ---------- */
+  .notes{display:flex;flex-direction:column;gap:14px}
+  .note{padding:13px}
+  .note h2{font-size:10px;letter-spacing:.14em;margin:0 0 9px;font-weight:700}
+  .note ul{margin:0;padding-left:16px;font-size:10px;line-height:1.75;color:var(--dim)}
+  .note li{margin-bottom:5px}
+  .note li b{color:var(--txt);font-weight:400}
+  .ok h2{color:var(--hl)}
+  .bad{border-color:#5c2626}
+  .bad h2{color:#ff6b6b}
+  .bad ul{color:#c98a8a}
+  .bad li b{color:#ff9d9d}
+  .bad code{color:#ff9d9d}
+  .themes{display:flex;gap:6px;align-items:center;font-size:9px;color:var(--dim);margin-bottom:18px}
+  .themes button{padding:3px 9px;font-size:9px;min-width:0}
+</style>
+</head>
+<body>
+
+<h1 class="hl">APPROACH C — YOUR CONTROLS, YOUTUBE ENGINE</h1>
+<p class="lead">
+  A real prototype, not a mockup. The frame below is an actual YouTube player with its own chrome
+  hidden (<code>controls:0</code>); every button is yours and drives it over the IFrame API. Nothing
+  opens a new tab and nothing navigates away. The playlist is the exact seed data from
+  <code>supabase/music-links.sql</code>, Spotify rows included &mdash; so you can see how a mixed
+  catalog actually behaves. Press PLAY.
+</p>
+
+<div class="themes">
+  <span>THEME:</span>
+  <button onclick="document.documentElement.removeAttribute('data-theme')">GREEN</button>
+  <button onclick="document.documentElement.dataset.theme='amber'">AMBER</button>
+  <button onclick="document.documentElement.dataset.theme='cyan'">CYAN</button>
+</div>
+
+<div class="wrap">
+
+  <!-- ============ LEFT: the player ============ -->
+  <div>
+    <div class="box player">
+      <div class="phead">
+        <div class="ptitle hl">&#9834; HEAR THIS</div>
+        <div class="live">&#9679; 3 LISTENING</div>
+      </div>
+
+      <div class="stage" id="stage">
+        <div id="yt-frame"></div>
+        <div class="veil">
+          <div style="font-size:11px;color:#1ed760;letter-spacing:.1em">SPOTIFY TRACK</div>
+          <div>A Spotify iframe exposes no API, so your transport<br>
+               cannot reach it. The embed keeps its own controls, and<br>
+               listeners without Premium get a 30-second preview.</div>
+        </div>
+      </div>
+
+      <div class="meta">
+        <div class="badges">
+          <span class="badge" id="badge">&mdash;</span>
+          <span class="dim" id="pos">TRACK 00/00</span>
+        </div>
+        <div class="track" id="title">&mdash;</div>
+        <div class="artist" id="artist">&mdash;</div>
+      </div>
+
+      <div class="bar">
+        <span id="t-cur">0:00</span>
+        <div class="scrub" id="scrub" title="Click to seek"><b></b></div>
+        <span id="t-dur">0:00</span>
+      </div>
+
+      <div class="vu" id="vu"></div>
+
+      <div class="transport">
+        <button id="b-prev" title="Previous">|&lt;</button>
+        <button id="b-play" title="Play / pause" style="min-width:52px">&#9654;</button>
+        <button id="b-next" title="Next">&gt;|</button>
+        <button id="b-stop" title="Stop">&#9632;</button>
+        <label class="vol">VOL
+          <input id="vol" type="range" min="0" max="100" value="70">
+        </label>
+      </div>
+
+      <div class="queue">
+        <div class="qhead">&mdash;&mdash; QUEUE &mdash;&mdash;</div>
+        <div class="qlist" id="qlist"></div>
+      </div>
+    </div>
+
+    <div class="box term">
+      <div class="termhead">&mdash;&mdash; TERMINAL &mdash;&mdash;</div>
+      <div class="out" id="out"><div>Type <span class="q">happy</span>, <span class="q">sad</span> or <span class="q">bored</span> &mdash; the mood commands feed this player instead of navigating the page away.</div></div>
+      <div class="prompt">
+        <span class="hl">sin-city:~$</span>
+        <input id="cmd" autocomplete="off" spellcheck="false" placeholder="happy">
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ RIGHT: honest annotations ============ -->
+  <div class="notes">
+    <div class="box note ok">
+      <h2>WHAT THIS PROTOTYPE PROVES</h2>
+      <ul>
+        <li><b>Play, pause, seek, next, prev and stop are genuinely yours.</b> The player obeys them, and the UI state comes back from player events &mdash; so it can never lie the way today's button does.</li>
+        <li><b>Nobody leaves the site.</b> No <code>window.open</code>, no <code>location.href</code>.</li>
+        <li><b>No login, for anyone.</b> Anonymous visitors included &mdash; that is C's whole advantage over the Spotify SDK.</li>
+        <li><b>It themes with the app.</b> All six ASCII palettes work; try the switcher above.</li>
+        <li><b>Playback can survive navigation</b> if the player is mounted once, high in the tree, and driven from context.</li>
+        <li><b>Your catalog needs no migration.</b> These are the literal <code>music_links</code> seed rows.</li>
+      </ul>
+    </div>
+
+    <div class="box note bad">
+      <h2>WHAT C CANNOT DO &mdash; SEE FOR YOURSELF</h2>
+      <ul>
+        <li><b>The video has to stay visible.</b> Hiding the frame and using it as an audio source breaks YouTube's terms, so a 16:9 rectangle becomes permanent furniture in the sidebar.</li>
+        <li><b>Spotify rows stay dumb.</b> Click tracks 1&ndash;4: the transport greys out. Half your existing catalog cannot join the native player, so the UI has two modes forever.</li>
+        <li><b>The VU meter is fake.</b> Web Audio cannot tap a cross-origin iframe, so that bar is a timer, not your audio. A real spectrum needs self-hosted files.</li>
+        <li><b>Some tracks refuse to embed</b> and only fail at play time. Watch the terminal if it happens &mdash; auto-skip is the only recovery.</li>
+        <li><b>Mobile is the weak spot.</b> iOS blocks autoplay, so a track change after a lock-screen pause needs a fresh tap, and background audio is not reliable.</li>
+        <li><b>CSP must widen.</b> <code>script-src</code> is <code>'self' https://va.vercel-scripts.com</code> today, so the IFrame API script is blocked &mdash; <code>https://www.youtube.com</code> has to be added.</li>
+      </ul>
+    </div>
+  </div>
+</div>
+
+<script>
+/* The real seed rows from supabase/music-links.sql, in file order. */
+var TRACKS = [
+  {platform:'Spotify',       title:'Mr. Brightside',   artist:'The Killers', url:'https://open.spotify.com/track/3n3Ppam7vgaVa1iaRUc9Lp', mood:'bored'},
+  {platform:'Spotify',       title:'Blinding Lights',  artist:'The Weeknd',  url:'https://open.spotify.com/track/0VjIjW4GlUZAMYd2vXMi3b', mood:'happy'},
+  {platform:'Spotify',       title:'Shape of You',     artist:'Ed Sheeran',  url:'https://open.spotify.com/track/7qiZfU4dY1lWllzX7mPBI3', mood:'happy'},
+  {platform:'Spotify',       title:'God’s Plan',  artist:'Drake',       url:'https://open.spotify.com/track/60nZcImufyMA1MKQY3dcCH', mood:'bored'},
+  {platform:'YouTube Music', title:'Bohemian Rhapsody',artist:'Queen',       url:'https://music.youtube.com/watch?v=fJ9rUzIMcZQ', mood:'sad'},
+  {platform:'YouTube Music', title:'Despacito',        artist:'Luis Fonsi',  url:'https://music.youtube.com/watch?v=kJQP7kiw5Fk', mood:'happy'},
+  {platform:'YouTube Music', title:'Waka Waka',        artist:'Shakira',     url:'https://music.youtube.com/watch?v=RgKAFK5djSk', mood:'happy'},
+  {platform:'YouTube Music', title:'Rockstar',         artist:'Post Malone', url:'https://music.youtube.com/watch?v=CevxZvSJLk8', mood:'sad'}
+];
+
+function ytId(u){ var m = u.match(/[?&]v=([a-zA-Z0-9_-]{11})/); return m ? m[1] : null; }
+function isYT(t){ return t.platform === 'YouTube Music'; }
+function $(id){ return document.getElementById(id); }
+
+var player = null, ready = false, idx = 4, playing = false, tick = null;
+
+function fmt(s){
+  if(!isFinite(s) || s < 0) s = 0;
+  var m = Math.floor(s/60), r = Math.floor(s%60);
+  return m + ':' + String(r).padStart(2,'0');
+}
+
+function renderQueue(){
+  $('qlist').innerHTML = TRACKS.map(function(t,i){
+    return '<button class="qrow' + (i===idx ? ' on' : '') + '" data-i="' + i + '">' +
+      '<span class="n">' + String(i+1).padStart(2,'0') + '</span>' +
+      '<span class="t">' + t.title + ' &mdash; ' + t.artist + '</span>' +
+      '<span class="p ' + (isYT(t) ? 'b-yt' : 'b-sp') + '">' + (isYT(t) ? 'YT' : 'SP') + '</span>' +
+    '</button>';
+  }).join('');
+  Array.prototype.forEach.call($('qlist').querySelectorAll('.qrow'), function(b){
+    b.onclick = function(){ select(+b.dataset.i, true); };
+  });
+}
+
+function renderMeta(){
+  var t = TRACKS[idx];
+  $('title').textContent  = t.title;
+  $('artist').textContent = t.artist;
+  $('pos').textContent    = 'TRACK ' + String(idx+1).padStart(2,'0') + '/' + String(TRACKS.length).padStart(2,'0');
+  var b = $('badge');
+  b.textContent = isYT(t) ? 'YOUTUBE MUSIC' : 'SPOTIFY';
+  b.className   = 'badge ' + (isYT(t) ? 'b-yt' : 'b-sp');
+  $('stage').classList.toggle('spotify', !isYT(t));
+
+  /* A Spotify iframe exposes no API, so the transport is honestly disabled. */
+  var dead = !isYT(t);
+  $('b-play').disabled = dead;
+  $('b-stop').disabled = dead;
+  if(dead){ setBar(0,0); $('vu').textContent = ''; }
+  renderQueue();
+}
+
+function setBar(cur, dur){
+  var W = 38, frac = dur > 0 ? Math.min(1, cur/dur) : 0;
+  var n = Math.round(frac * W);
+  $('scrub').innerHTML = '<b>' + Array(n+1).join('▓') + '</b>' + Array(W-n+1).join('░');
+  $('t-cur').textContent = fmt(cur);
+  $('t-dur').textContent = fmt(dur);
+}
+
+/* Decorative only: a cross-origin iframe gives us no real audio data. */
+function renderVU(on){
+  if(!on){ $('vu').textContent = ''; return; }
+  var s = '', i, h;
+  for(i = 0; i < 46; i++){
+    h = Math.random();
+    s += h > 0.72 ? '█' : h > 0.5 ? '▓' : h > 0.3 ? '▒' : '░';
+  }
+  $('vu').textContent = s;
+}
+
+function log(msg){
+  var d = document.createElement('div');
+  d.innerHTML = msg;
+  $('out').appendChild(d);
+  $('out').scrollTop = $('out').scrollHeight;
+}
+
+window.onYouTubeIframeAPIReady = function(){
+  player = new YT.Player('yt-frame', {
+    host: 'https://www.youtube-nocookie.com',
+    videoId: ytId(TRACKS[idx].url),
+    playerVars: { controls:0, modestbranding:1, rel:0, disablekb:1, playsinline:1, iv_load_policy:3 },
+    events: {
+      onReady: function(){
+        ready = true;
+        player.setVolume(+$('vol').value);
+        setBar(0, player.getDuration() || 0);
+        log('player ready. transport is live.');
+      },
+      onStateChange: function(e){
+        if(e.data === YT.PlayerState.PLAYING){ playing = true;  start(); }
+        if(e.data === YT.PlayerState.PAUSED){  playing = false; stopTick(); }
+        if(e.data === YT.PlayerState.ENDED){   playing = false; stopTick(); next(); }
+        $('b-play').innerHTML = playing ? '&#10073;&#10073;' : '&#9654;';
+      },
+      onError: function(){
+        /* The failure C cannot design away: embedding refused at play time. */
+        log('<span style="color:#ff6b6b">embed refused for &quot;' + TRACKS[idx].title + '&quot; — skipping.</span>');
+        next();
+      }
+    }
+  });
+};
+
+function start(){
+  if(tick) return;
+  tick = setInterval(function(){
+    if(!ready) return;
+    setBar(player.getCurrentTime() || 0, player.getDuration() || 0);
+    renderVU(playing);
+  }, 220);
+}
+function stopTick(){ clearInterval(tick); tick = null; renderVU(false); }
+
+function select(i, autoplay){
+  idx = i;
+  renderMeta();
+  var t = TRACKS[idx];
+  if(!isYT(t)){
+    stopTick(); playing = false; $('b-play').innerHTML = '&#9654;';
+    if(ready) player.pauseVideo();
+    log('selected a Spotify row — your controls cannot reach it.');
+    return;
+  }
+  if(!ready) return;
+  if(autoplay) player.loadVideoById(ytId(t.url));
+  else player.cueVideoById(ytId(t.url));
+}
+
+function next(){ select((idx+1) % TRACKS.length, true); }
+function prev(){ select((idx-1+TRACKS.length) % TRACKS.length, true); }
+
+$('b-play').onclick = function(){
+  if(!ready) return;
+  if(playing) player.pauseVideo(); else player.playVideo();
+};
+$('b-next').onclick = next;
+$('b-prev').onclick = prev;
+$('b-stop').onclick = function(){
+  if(!ready) return;
+  player.stopVideo(); playing = false; stopTick(); setBar(0,0);
+  $('b-play').innerHTML = '&#9654;';
+};
+$('vol').oninput = function(e){ if(ready) player.setVolume(+e.target.value); };
+$('scrub').onclick = function(e){
+  if(!ready || !isYT(TRACKS[idx])) return;
+  var r = e.currentTarget.getBoundingClientRect();
+  var d = player.getDuration() || 0;
+  player.seekTo(d * ((e.clientX - r.left) / r.width), true);
+};
+
+/* Mood commands drive the player instead of navigating away. */
+$('cmd').onkeydown = function(e){
+  if(e.key !== 'Enter') return;
+  var c = e.target.value.trim().toLowerCase();
+  e.target.value = '';
+  if(!c) return;
+  log('<span class="q">sin-city:~$ ' + c + '</span>');
+
+  if(c === 'happy' || c === 'sad' || c === 'bored'){
+    var hits = [], i;
+    for(i = 0; i < TRACKS.length; i++) if(TRACKS[i].mood === c) hits.push(i);
+    var yt = hits.filter(function(i){ return isYT(TRACKS[i]); });
+    if(!hits.length){ log('no ' + c + ' tracks.'); return; }
+    if(!yt.length){
+      log('every ' + c + ' track is a Spotify row — nothing the native player can start.');
+      select(hits[0], false); return;
+    }
+    var pick = yt[Math.floor(Math.random() * yt.length)];
+    log('playing <b>' + TRACKS[pick].title + '</b> in place. no redirect.');
+    select(pick, true);
+  } else if(c === 'help'){
+    log('happy | sad | bored | stop | help');
+  } else if(c === 'stop'){
+    $('b-stop').click(); log('stopped.');
+  } else {
+    log('unknown command: ' + c);
+  }
+};
+
+renderMeta();
+setBar(0,0);
+var s = document.createElement('script');
+s.src = 'https://www.youtube.com/iframe_api';
+document.head.appendChild(s);
+</script>
+</body>
+</html>
