@@ -52,7 +52,7 @@ export function useSessionMessages(sessionId: string | null) {
                 .from("message_sessions")
                 .select("participant_1, participant_2")
                 .eq("id", sessionId)
-                .single();
+                .maybeSingle();
 
             if (session) {
                 const otherUserId = session.participant_1 === user.id
@@ -63,7 +63,7 @@ export function useSessionMessages(sessionId: string | null) {
                     .from("profiles")
                     .select("id, username, avatar_url")
                     .eq("id", otherUserId)
-                    .single();
+                    .maybeSingle();
 
                 setOtherUser(profile);
             }

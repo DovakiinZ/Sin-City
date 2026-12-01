@@ -423,7 +423,7 @@ export async function replyAsThreadPost(
         .eq("thread_id", threadId)
         .order("thread_position", { ascending: false })
         .limit(1)
-        .single();
+        .maybeSingle();
 
     const nextPosition = (maxPosPost?.thread_position || 1) + 1;
 

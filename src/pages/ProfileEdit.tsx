@@ -228,7 +228,7 @@ export default function ProfileEdit() {
                     .select("id")
                     .ilike("username", username)
                     .neq("id", user.id)
-                    .single();
+                    .maybeSingle();
 
                 if (existing) {
                     toast({ title: "Error", description: "Username is already taken", variant: "destructive" });

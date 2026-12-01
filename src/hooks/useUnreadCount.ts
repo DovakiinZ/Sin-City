@@ -99,7 +99,7 @@ export function useUnreadCount() {
                         .from('message_sessions')
                         .select('participant_1, participant_2')
                         .eq('id', newMessage.session_id)
-                        .single();
+                        .maybeSingle();
 
                     if (!session) return;
 

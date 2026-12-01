@@ -66,7 +66,7 @@ export default function PostDetail() {
                 .from('profiles')
                 .select('role')
                 .eq('id', user.id)
-                .single();
+                .maybeSingle();
             setIsAdmin(data?.role === 'admin');
         };
         checkAdmin();
@@ -90,7 +90,7 @@ export default function PostDetail() {
                             .from('profiles')
                             .select('username, avatar_url')
                             .eq('id', dbPost.user_id)
-                            .single();
+                            .maybeSingle();
                         if (data?.username) {
                             fetchedUsername = data.username;
                         }

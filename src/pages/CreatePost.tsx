@@ -564,7 +564,7 @@ export default function CreatePost() {
                     .from('site_settings')
                     .select('value')
                     .eq('id', 'allow_anonymous_posts')
-                    .single();
+                    .maybeSingle();
 
                 if (data) {
                     const allowed = data.value === true || data.value === 'true';

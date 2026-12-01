@@ -26,7 +26,7 @@ export default function NotificationSettings() {
                     .from('notification_email_settings')
                     .select('email_enabled, delay_minutes')
                     .eq('user_id', user.id)
-                    .single();
+                    .maybeSingle();
 
                 if (error && error.code !== 'PGRST116') {
                     console.error('Error fetching notification settings:', error);

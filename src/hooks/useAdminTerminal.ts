@@ -477,7 +477,7 @@ ${data.notes ? `║ notes:       ${data.notes}` : ''}
                         .from('profiles')
                         .select('username, role')
                         .eq('id', (await supabase.auth.getUser()).data.user?.id)
-                        .single();
+                        .maybeSingle();
 
                     await logCommand('sudo whoami');
                     return {

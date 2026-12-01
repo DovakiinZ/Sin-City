@@ -16,7 +16,7 @@ export default function QuickCreateButton() {
                     .from('site_settings')
                     .select('value')
                     .eq('id', 'allow_anonymous_posts')
-                    .single();
+                    .maybeSingle();
 
                 if (data) {
                     setAllowAnonPosts(data.value === true || data.value === 'true');

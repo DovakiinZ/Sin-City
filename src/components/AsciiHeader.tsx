@@ -24,7 +24,7 @@ const AsciiHeader = () => {
           .from("profiles")
           .select("avatar_url")
           .eq("id", user.id)
-          .single();
+          .maybeSingle();
         if (data?.avatar_url) {
           setAvatarUrl(data.avatar_url);
         }

@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sin City — 04 Wall</title>
+<link rel="stylesheet" href="shared.css">
+<style>
+  /* 04 WALL — most posts here are images, so let them be the layout.
+     A masonry wall of cards, an icon rail instead of a sidebar. */
+  body { padding-left: 64px; }
+  .rail { position: fixed; inset: 0 auto 0 0; width: 64px; border-right: 1px solid var(--line); display: flex; flex-direction: column; align-items: center; padding: 14px 0; gap: 2px; background: #000; z-index: 5; }
+  .rail .mark { width: 44px; height: 44px; display: grid; place-items: center; color: var(--g); font-weight: 700; letter-spacing: .05em; margin-bottom: 10px; }
+  .rail a { position: relative; width: 44px; height: 44px; display: grid; place-items: center; color: var(--mute); }
+  .rail a:hover { color: var(--g-hi); }
+  .rail a.on { color: #000; background: var(--g); }
+  .rail a span { position: absolute; left: 54px; white-space: nowrap; background: #000; border: 1px solid var(--line); color: var(--g-hi); font-size: 12px; padding: 2px 10px; opacity: 0; pointer-events: none; }
+  .rail a:hover span, .rail a:focus-visible span { opacity: 1; }
+  .rail .sp { flex: 1; }
+
+  .top { position: sticky; top: 0; z-index: 4; background: #000; display: flex; align-items: center; gap: 20px; padding: 14px 64px 14px 28px; border-bottom: 1px solid var(--line); }
+  .logo { font-weight: 700; letter-spacing: .28em; color: var(--g); white-space: nowrap; }
+  .search { flex: 1; max-width: 420px; height: 38px; padding: 0 12px; display: flex; align-items: center; gap: 10px; border: 1px solid var(--line); color: var(--mute); }
+  .search:focus-within { border-color: var(--g); }
+  .search input { flex: 1; color: var(--text); }
+  .tabs { display: flex; gap: 4px; margin-left: auto; font-size: 13px; }
+  .tabs button { height: 38px; padding: 0 12px; color: var(--mute); }
+  .tabs button.on { color: var(--g-hi); border-bottom: 1px solid var(--g); }
+  .new { height: 38px; padding: 0 16px; background: var(--g); color: #000; font-weight: 700; display: inline-flex; align-items: center; gap: 8px; }
+  .new:hover { background: var(--g-hi); }
+
+  .wall { columns: 3 320px; column-gap: 16px; padding: 24px 64px 96px 28px; max-width: 1500px; }
+  .card { break-inside: avoid; margin: 0 0 16px; border: 1px solid var(--line-2); background: var(--panel); transition: border-color .15s; }
+  .card:hover { border-color: var(--g); }
+  .card .pm { border: 0; border-bottom: 1px solid var(--line-2); }
+  .words { padding: 22px 20px 6px; }
+  .words .pt { font-size: 20px; }
+  .words .pb { font-size: 15px; margin-top: 4px; }
+  .words .pb.big { font-size: 19px; }
+  .foot { display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 14px; }
+  .foot .av { width: 24px; height: 24px; font-size: 11px; }
+  .foot .un { font-size: 13px; }
+  .foot .acts { margin-left: auto; gap: 0; }
+  .foot .act { width: 36px; justify-content: center; gap: 4px; }
+  .foot .tm { white-space: nowrap; }
+
+  @media (max-width: 640px) {
+    body { padding: 0 0 60px; }
+    .rail { inset: auto 0 0 0; width: auto; height: 56px; flex-direction: row; justify-content: space-around; border-right: 0; border-top: 1px solid var(--line); padding: 0; }
+    .rail .mark, .rail .sp, .rail a:nth-child(n+7) { display: none; }
+    .top { padding: 12px 16px; } .tabs, .logo { display: none; }
+    .wall { padding: 16px 16px 40px; }
+  }
+</style>
+</head>
+<body>
+<nav class="rail" aria-label="Main" id="rail"></nav>
+
+<header class="top">
+  <a class="logo" href="#">SIN CITY</a>
+  <label class="search"><span id="i-search"></span><input type="search" placeholder="search posts" aria-label="Search posts"></label>
+  <div class="tabs"><button class="on" type="button">recent</button><button type="button">top</button><button type="button">media</button></div>
+  <a class="new" href="#"><span id="i-plus"></span>Post</a>
+</header>
+
+<main class="wall" id="feed"></main>
+
+<script src="shared.js"></script>
+<script>
+  const { posts, nav, icon, badge, text, media, actions } = SC;
+  document.getElementById('i-search').innerHTML = icon('search');
+  document.getElementById('i-plus').innerHTML = icon('plus', 14);
+  document.getElementById('rail').innerHTML =
+    '<a class="mark" href="#" aria-label="Sin City">SC</a>' +
+    nav.slice(0, 6).map(([n, ic, on]) => `<a href="#" aria-label="${n}"${on ? ' class="on" aria-current="page"' : ''}>${icon(ic, 18)}<span>${n}</span></a>`).join('') +
+    '<i class="sp"></i>' +
+    nav.slice(6).map(([n, ic]) => `<a href="#" aria-label="${n}">${icon(ic, 18)}<span>${n}</span></a>`).join('');
+  document.getElementById('feed').innerHTML = posts.map((p) => `
+    <article class="card">
+      ${media(p)}
+      ${p.img ? '' : `<div class="words">${text(p)}</div>`}
+      <div class="foot">
+        <span class="av" aria-hidden="true">${p.u[0]}</span><a class="un" href="#">@${p.u}</a><span class="tm">${p.a}</span>
+        ${actions(p, false)}
+      </div>
+    </article>`).join('');
+</script>
+</body>
+</html>

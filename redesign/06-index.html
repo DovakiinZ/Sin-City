@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sin City — 06 Index</title>
+<link rel="stylesheet" href="shared.css">
+<style>
+  /* 06 INDEX — scan first, read second. A dense one-line-per-post listing on the
+     left, the selected post on the right. Arrow keys or j / k move the selection. */
+  html, body { height: 100%; }
+  body { display: grid; grid-template-rows: auto minmax(0, 1fr); }
+  .top { display: flex; align-items: center; gap: 24px; padding: 0 64px 0 20px; height: 52px; border-bottom: 1px solid var(--line); }
+  .logo { font-weight: 700; letter-spacing: .28em; color: var(--g); white-space: nowrap; }
+  .nav { display: flex; gap: 18px; font-size: 13px; overflow: hidden; }
+  .nav a { color: var(--mute); white-space: nowrap; line-height: 51px; }
+  .nav a:hover { color: var(--text); }
+  .nav a.on { color: var(--g-hi); box-shadow: inset 0 -1px var(--g); }
+  .new { margin-left: auto; height: 34px; padding: 0 14px; background: var(--g); color: #000; font-weight: 700; display: inline-flex; align-items: center; white-space: nowrap; }
+  .new:hover { background: var(--g-hi); }
+
+  .split { display: grid; grid-template-columns: minmax(340px, 480px) minmax(0, 1fr); min-height: 0; }
+  .list { border-right: 1px solid var(--line); overflow-y: auto; min-height: 0; scrollbar-width: thin; scrollbar-color: var(--g-dim) transparent; }
+  .cmd { display: flex; align-items: center; gap: 8px; padding: 0 20px; height: 44px; border-bottom: 1px solid var(--line-2); color: var(--g); position: sticky; top: 0; background: #000; }
+  .cmd input { flex: 1; color: var(--text); }
+  .cmd small { color: var(--mute); font-size: 12px; }
+  .row { width: 100%; display: grid; grid-template-columns: 14px 40px 104px minmax(0, 1fr) 26px; gap: 10px; align-items: center; padding: 0 20px 0 8px; min-height: 44px; text-align: left; font-size: 13px; border-bottom: 1px solid var(--line-2); color: var(--mute); }
+  .row:hover { background: var(--panel); }
+  .row .c { color: transparent; }
+  .row .w { color: var(--g-hi); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .row .x { color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .row .x.ar { line-height: 1.6; }
+  .row .x em { font-style: normal; color: var(--g-dim); margin-inline-end: 8px; }
+  .row .l { text-align: right; color: var(--red); }
+  .row.on { background: #06140a; }
+  .row.on .c { color: var(--g); }
+  .row.on .x { color: var(--bright); }
+
+  .read { overflow-y: auto; min-height: 0; padding: 40px 72px 80px 48px; scrollbar-width: thin; scrollbar-color: var(--g-dim) transparent; }
+  .read article { max-width: 640px; }
+  .meta { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; padding-bottom: 18px; margin-bottom: 22px; border-bottom: 1px solid var(--line); }
+  .pt { font-size: 22px; }
+  .pb { font-size: 15px; margin-top: 6px; }
+  .pb.big { font-size: 22px; }
+  .acts { margin-top: 18px; }
+  .hint { margin-top: 40px; font-size: 12px; color: var(--mute); }
+  .hint kbd { font: inherit; color: var(--g-hi); border: 1px solid var(--line); padding: 0 6px; margin: 0 2px; }
+
+  @media (max-width: 860px) {
+    html, body { height: auto; } body { display: block; }
+    .split { grid-template-columns: minmax(0, 1fr); }
+    .list { border-right: 0; overflow: visible; }
+    .read { padding: 28px 20px 96px; border-top: 1px solid var(--g); overflow: visible; }
+    .nav a:nth-child(n+4), .hint { display: none; }
+    .top { padding-right: 20px; }
+  }
+</style>
+</head>
+<body>
+<header class="top">
+  <a class="logo" href="#">SIN CITY</a>
+  <nav class="nav" aria-label="Main">
+    <a class="on" href="#" aria-current="page">home</a><a href="#">posts</a><a href="#">ascii</a><a href="#">leaderboard</a><a href="#">bookmarks</a><a href="#">admin</a><a href="#">profile</a>
+  </nav>
+  <a class="new" href="#">+ post</a>
+</header>
+
+<div class="split">
+  <div class="list">
+    <label class="cmd"><span aria-hidden="true">$ ls</span><input type="search" placeholder="filter" aria-label="Filter posts" id="q"><small id="count"></small></label>
+    <div id="rows"></div>
+  </div>
+  <main class="read" id="read" aria-live="polite"></main>
+</div>
+
+<script src="shared.js"></script>
+<script>
+  const { posts, esc, isAr, badge, text, media, actions, excerpt } = SC;
+  const rows = document.getElementById('rows'), read = document.getElementById('read'), q = document.getElementById('q');
+  let sel = 4, shown = posts.map((_, i) => i);
+
+  function draw() {
+    rows.innerHTML = shown.map((i) => {
+      const p = posts[i], x = excerpt(p);
+      return `<button type="button" class="row${i === sel ? ' on' : ''}" data-i="${i}" aria-pressed="${i === sel}">
+        <span class="c" aria-hidden="true">&gt;</span><span>${p.a}</span><span class="w">@${p.u}</span>
+        <span class="x${isAr(x) ? ' ar' : ''}" dir="auto">${p.img ? '<em>[img]</em>' : ''}${esc(x.split('\n')[0])}</span>
+        <span class="l">${p.likes ? '♥' + p.likes : ''}</span></button>`;
+    }).join('');
+    document.getElementById('count').textContent = shown.length + ' / ' + posts.length;
+    const p = posts[sel];
+    read.innerHTML = `<article>
+      <div class="meta"><span class="av" aria-hidden="true">${p.u[0]}</span><a class="un" href="#">@${p.u}</a>${badge(p)}<span class="tm">${p.t} · ${p.h}</span></div>
+      ${text(p)}${media(p)}${actions(p)}
+      <p class="hint"><kbd>j</kbd><kbd>k</kbd> move · <kbd>/</kbd> filter</p></article>`;
+  }
+  function move(d) {
+    const at = shown.indexOf(sel), next = shown[Math.max(0, Math.min(shown.length - 1, at + d))];
+    if (next === undefined) return;
+    sel = next; draw();
+    rows.querySelector('.on')?.scrollIntoView({ block: 'nearest' });
+  }
+  rows.addEventListener('click', (e) => {
+    const r = e.target.closest('.row'); if (!r) return;
+    sel = +r.dataset.i; draw();
+    if (matchMedia('(max-width: 860px)').matches) read.scrollIntoView({ behavior: 'smooth' });
+  });
+  q.addEventListener('input', () => {
+    const s = q.value.toLowerCase();
+    shown = posts.map((_, i) => i).filter((i) => (posts[i].u + ' ' + excerpt(posts[i])).toLowerCase().includes(s));
+    if (shown.length && !shown.includes(sel)) sel = shown[0];
+    draw();
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.target === q) { if (e.key === 'Escape') q.blur(); return; }
+    if (e.key === 'j' || e.key === 'ArrowDown') { e.preventDefault(); move(1); }
+    else if (e.key === 'k' || e.key === 'ArrowUp') { e.preventDefault(); move(-1); }
+    else if (e.key === '/') { e.preventDefault(); q.focus(); }
+  });
+  draw();
+</script>
+</body>
+</html>

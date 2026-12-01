@@ -231,7 +231,7 @@ function ChatView({ conversationId, onBack, isMobile }: ChatViewProps) {
                     .from('profiles')
                     .select('username')
                     .eq('id', user.id)
-                    .single();
+                    .maybeSingle();
                 if (data?.username) setMyUsername(data.username);
             })();
         }

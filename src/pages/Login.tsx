@@ -13,6 +13,8 @@ export default function Login() {
   const [mfaRequired, setMfaRequired] = useState(false);
   const [mfaCode, setMfaCode] = useState("");
   const [loading, setLoading] = useState(false);
+  // Set by the idle sign-out (see src/lib/sessionIdle.ts)
+  const expired = new URLSearchParams(window.location.search).get("expired") === "1";
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -90,6 +92,11 @@ export default function Login() {
       <div className="w-full max-w-md mx-auto font-mono border border-green-700 p-4 bg-black/70">
         <div className="mb-2"><BackButton /></div>
         <div className="ascii-highlight mb-4 text-xl">+-- Login --+</div>
+        {expired && !error && (
+          <div className="text-yellow-400 mb-3 text-sm">
+            You were signed out after 3 days away. Please log in again.
+          </div>
+        )}
         {error && <div className="text-red-400 mb-3">{error}</div>}
         <form onSubmit={onSubmit} className="space-y-3">
           <label className="block">

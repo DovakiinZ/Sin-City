@@ -136,7 +136,7 @@ const AsciiFeed = () => {
         // Run posts + settings fetch in parallel (profiles fetched after posts)
         const [postsResult, settingResult] = await Promise.all([
           listPostsFromDb({ limit: 10 }),
-          supabase.from('site_settings').select('value').eq('id', 'allow_anonymous_posts').single(),
+          supabase.from('site_settings').select('value').eq('id', 'allow_anonymous_posts').maybeSingle(),
         ]);
 
         // Handle settings

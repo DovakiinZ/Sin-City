@@ -152,7 +152,7 @@ export default function UserProfile() {
                             .from('profiles')
                             .select('id, username, display_name, avatar_url, header_url, bio, website, location, created_at, twitter_username, instagram_username, discord_id, role')
                             .eq('id', postData[0].user_id)
-                            .single();
+                            .maybeSingle();
 
                         if (profileData) {
                             foundUser = profileData;

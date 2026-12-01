@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useEffect, useMemo, useState } from "react";
 import type { User as SupabaseAuthUser } from "@supabase/supabase-js";
 import { supabase } from "@/lib/supabase";
+import { clearLastActive, sessionIsIdle, touchLastActive } from "@/lib/sessionIdle";
 
 export type User = {
   id: string;
@@ -66,9 +67,48 @@ function mapSupabaseUser(u: SupabaseAuthUser | null): User | null {
   } satisfies User;
 }
 
+/** Signs this device out after too long away and sends the user to the login page. */
+async function expireSession() {
+  clearLastActive();
+  try {
+    await supabase?.auth.signOut({ scope: 'local' });
+  } catch { /* the local session is cleared below either way */ }
+  try {
+    for (const key of Object.keys(localStorage)) {
+      if (key.startsWith('sb-')) localStorage.removeItem(key);
+    }
+  } catch { /* ignore */ }
+  if (!window.location.pathname.startsWith('/login')) {
+    window.location.replace('/login?expired=1');
+  }
+}
+
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
+
+  // While signed in: keep "last active" fresh as long as the site is open and
+  // visible, and sign out if the tab comes back after 3+ days in the background.
+  const userId = user?.id;
+  useEffect(() => {
+    if (!userId || !supabase) return;
+    const tick = () => {
+      if (document.visibilityState !== 'visible') return;
+      if (sessionIsIdle()) {
+        setUser(null);
+        void expireSession();
+      } else {
+        touchLastActive();
+      }
+    };
+    tick();
+    const interval = setInterval(tick, 5 * 60 * 1000);
+    document.addEventListener('visibilitychange', tick);
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener('visibilitychange', tick);
+    };
+  }, [userId]);
 
   // Initialize from Supabase session if available; otherwise fallback to local demo auth
   useEffect(() => {
@@ -78,12 +118,27 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         if (supabase) {
           const { data: { session } } = await supabase.auth.getSession();
           if (session) {
-            // getUser() ensures we have the latest factors/metadata
-            const { data: { user } } = await supabase.auth.getUser();
-            setUser(mapSupabaseUser(user ?? session.user));
+            // A password-recovery / email link signs the user in through the URL;
+            // that is a fresh sign-in, not a stale session.
+            const viaLink = window.location.hash.includes('access_token')
+              || window.location.hash.includes('type=recovery')
+              || window.location.pathname.startsWith('/reset-password');
+
+            if (!viaLink && sessionIsIdle()) {
+              // Not opened for 3+ days: sign out here and ask for the password again.
+              await expireSession();
+            } else {
+              touchLastActive();
+              // getUser() ensures we have the latest factors/metadata
+              const { data: { user } } = await supabase.auth.getUser();
+              setUser(mapSupabaseUser(user ?? session.user));
+            }
           }
 
-          const { data: listener } = supabase.auth.onAuthStateChange(async (_event, session) => {
+          const { data: listener } = supabase.auth.onAuthStateChange(async (event, session) => {
+            // The idle clock is NOT touched here: supabase-js also emits SIGNED_IN
+            // when a background tab regains focus, which would un-expire a stale
+            // session. login() / register() restart the clock themselves.
             if (session?.user) {
               // Optionally refetch user to get factors if missing
               // const { data: { user } } = await supabase.auth.getUser();
@@ -130,6 +185,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         if (data.session && data.user) {
           const mapped = mapSupabaseUser(data.user);
           if (!mapped) throw new Error("Sign up succeeded but user data is missing.");
+          touchLastActive();
           setUser(mapped);
           try {
             await fetch('/api/verification', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${data.session.access_token}` }, body: JSON.stringify({ action: 'send-otp', channel: 'email' }) });
@@ -192,6 +248,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         if (error) throw error;
         const mapped = mapSupabaseUser(data.user);
         if (!mapped) throw new Error("Login succeeded but user data is missing.");
+        touchLastActive(); // a fresh login restarts the idle clock
         setUser(mapped);
         return;
       }
@@ -205,6 +262,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (supabase) {
         // Sign out with 'local' scope to clear the session from this device
         await supabase.auth.signOut({ scope: 'local' });
+        clearLastActive();
         // Immediately set user to null to update UI
         setUser(null);
 

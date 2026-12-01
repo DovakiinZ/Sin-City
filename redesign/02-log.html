@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sin City — 02 Log</title>
+<link rel="stylesheet" href="shared.css">
+<style>
+  /* 02 LOG — the feed as a log file. One column, a timestamp gutter,
+     no avatars, no sidebar. Navigation is a single line of words. */
+  .page { max-width: 760px; margin: 0 auto; padding: 0 24px 120px; }
+  .top { display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px 28px; padding: 28px 0 18px; border-bottom: 1px solid var(--line); }
+  .logo { font-weight: 700; letter-spacing: .28em; color: var(--g); }
+  .nav { display: flex; flex-wrap: wrap; gap: 4px 20px; font-size: 13px; }
+  .nav a { color: var(--mute); padding: 6px 0; }
+  .nav a:hover { color: var(--text); }
+  .nav a.on { color: var(--g-hi); border-bottom: 1px solid var(--g); }
+  .who { margin-left: auto; color: var(--mute); font-size: 13px; }
+  .who b { color: var(--g-hi); font-weight: 500; }
+
+  .prompt { display: flex; align-items: center; gap: 10px; padding: 22px 0; border-bottom: 1px solid var(--line-2); }
+  .prompt label { color: var(--g); white-space: nowrap; }
+  .prompt input { flex: 1; color: var(--bright); height: 36px; }
+  .prompt kbd { font: inherit; font-size: 11px; color: var(--mute); border: 1px solid var(--line); padding: 1px 7px; }
+
+  .day { display: flex; align-items: center; gap: 14px; margin: 34px 0 6px; font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--g-dim); }
+  .day::after { content: ''; flex: 1; border-top: 1px dashed var(--line); }
+
+  .entry { display: grid; grid-template-columns: 76px minmax(0, 1fr); }
+  .entry time { padding-top: 15px; font-size: 12px; color: var(--mute); font-variant-numeric: tabular-nums; }
+  .body { position: relative; padding: 14px 0 6px 24px; border-left: 1px solid var(--line); }
+  .body::before { content: ''; position: absolute; left: -4px; top: 21px; width: 7px; height: 7px; background: var(--g); }
+  .entry:hover .body { border-left-color: var(--g); }
+  .head { display: flex; align-items: center; gap: 10px; margin-bottom: 4px; }
+  .pm { margin-top: 10px; }
+  .acts { gap: 4px; margin-top: 4px; }
+  .act { padding: 0 8px 0 0; }
+  .act::before { content: '['; color: var(--line); }
+  .act::after { content: ']'; color: var(--line); }
+  .act svg { display: none; }
+  .act.like .n:empty { display: inline; }
+  .act.like .n:empty::before { content: 'like'; }
+  .act.like .n:not(:empty)::before { content: 'like · '; }
+  .end { margin: 40px 0 0 76px; padding-left: 24px; color: var(--mute); }
+  .end a { color: var(--g-hi); }
+  .end a:hover { text-decoration: underline; }
+
+  @media (max-width: 560px) {
+    .entry { grid-template-columns: minmax(0, 1fr); }
+    .entry time { padding: 14px 0 0 24px; border-left: 1px solid var(--line); }
+    .body { padding-top: 2px; }
+    .body::before { top: -10px; }
+    .end { margin-left: 0; }
+    .who { display: none; }
+  }
+</style>
+</head>
+<body>
+<div class="page">
+  <header class="top">
+    <a class="logo" href="#">SIN CITY</a>
+    <nav class="nav" aria-label="Main">
+      <a class="on" href="#" aria-current="page">home</a><a href="#">posts</a><a href="#">ascii</a><a href="#">leaderboard</a><a href="#">bookmarks</a><a href="#">admin</a><a href="#">about</a>
+    </nav>
+    <span class="who"><b>@dovakin</b> · online</span>
+  </header>
+
+  <form class="prompt" onsubmit="return false">
+    <label for="cmd">dovakin@sincity:~$</label>
+    <input id="cmd" type="text" placeholder="post, or /search">
+    <kbd>enter</kbd>
+  </form>
+
+  <main id="feed"></main>
+  <p class="end">-- end of log -- <a href="#">load older</a></p>
+</div>
+
+<script src="shared.js"></script>
+<script>
+  const { posts, badge, text, media, actions } = SC;
+  let last = '';
+  document.getElementById('feed').innerHTML = posts.map((p) => {
+    const sep = p.t !== last ? `<h2 class="day">${p.t}</h2>` : '';
+    last = p.t;
+    return `${sep}
+    <article class="entry">
+      <time>${p.h}</time>
+      <div class="body">
+        <div class="head"><a class="un" href="#">@${p.u}</a>${badge(p)}</div>
+        ${text(p)}${media(p)}${actions(p)}
+      </div>
+    </article>`;
+  }).join('');
+  // text-only actions here: bracketed words instead of icons
+  document.querySelectorAll('.act:not(.like):not(.save) span').forEach((s) => (s.textContent = 'reply'));
+  document.querySelectorAll('.act.save span').forEach((s) => (s.textContent = 'save'));
+</script>
+</body>
+</html>
