@@ -147,16 +147,20 @@ constant. Changing `IP_HASH_SALT` invalidates all historical `ip_hash` values.
 - **A real audio spectrum is impossible for both engines.** Web Audio cannot
   read a cross-origin iframe, so there is no visualiser. Don't add one that
   fakes it with random numbers; it was considered and deliberately dropped.
-- **The music dock is only partly browser-verified** (2026-12-01). `npm run
-  verify` passes and Spotify playback no longer auto-skips, but the full
-  7-point smoke test has not been completed. Of three SDK unknowns, one is now
-  settled and two remain, each with a safe fallback rather than a guess:
-  1. **Spotify preview length for unauthenticated listeners** — undocumented.
-     If it is a 30s preview, add a label to the dock; don't let copy promise
-     full tracks.
-  2. **Spotify volume** — `setVolume` is not in Spotify's documented controller
-     methods, so `spotifyEngine.supportsVolume` is `false` and the dock
-     disables its slider. If a volume method does exist, flip the flag.
+- **The music dock is browser-verified for playback** (2026-12-01): Spotify and
+  YouTube both play in the dock with no redirect. Not yet checked: whether
+  playback survives a route change, that only one engine sounds at a time, and
+  the console for CSP violations — see Task 11 Step 3 of the plan. All three
+  SDK unknowns are now settled:
+  1. ~~**Spotify preview length**~~ — **RESOLVED: ~30s preview** when no
+     Spotify session exists in the browser. Observed live: the embed renders
+     its own "Preview" chip and reports a 29s duration. The dock shows a
+     PREVIEW tag for Spotify rows so the UI does not promise full tracks.
+     Logging in to Spotify in the same browser is what unlocks them.
+  2. ~~**Spotify volume**~~ — **RESOLVED: no volume method exists.** Confirmed
+     against Spotify's controller reference. `supportsVolume` is `false` and
+     the dock disables its slider with an explanatory tooltip, rather than
+     calling a method that silently does nothing.
   3. ~~**`playback_update` units**~~ — **RESOLVED: milliseconds.** Confirmed by
      a live bug, not by assumption: the first implementation sniffed the unit
      per value against a 10000 threshold, which could only produce the observed
@@ -166,3 +170,6 @@ constant. Changing `IP_HASH_SALT` invalidates all historical `ip_hash` values.
      payload independently.**
   The 7-point smoke test is in
   `docs/superpowers/plans/2026-12-01-native-music-dock.md`, Task 11.
+- **Track titles can be Arabic**, so every title in the dock carries
+  `dir="auto"`. Without it, RTL titles mangle their punctuation and numerals —
+  `12 اغسطس` renders wrongly. Apply it to any new surface that prints a title.

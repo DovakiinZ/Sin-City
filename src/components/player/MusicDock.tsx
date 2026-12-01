@@ -113,28 +113,51 @@ export default function MusicDock() {
             </div>
 
             <div>
-              <pre className="ascii-dim text-[9px] mb-2 tracking-[0.2em]">— QUEUE —</pre>
-              <div className="max-h-44 overflow-y-auto">
-                {p.tracks.map((t, i) => (
-                  <button
-                    key={t.id}
-                    onClick={() => p.playTrack(i)}
-                    className={`w-full flex items-center gap-2 px-1 py-1 text-left text-xs ascii-nav-link hover:ascii-highlight ${
-                      i === p.index ? 'ascii-highlight dock-bloom-soft' : ''
-                    }`}
-                  >
-                    <span className="ascii-dim tabular-nums">
-                      {String(i + 1).padStart(2, '0')}
-                    </span>
-                    <span className="flex-1 min-w-0 truncate">
-                      {t.title}
-                      {t.artist ? ` — ${t.artist}` : ''}
-                    </span>
-                    <span className="ascii-dim text-[9px]">
-                      {t.platform === 'Spotify' ? 'SP' : 'YT'}
-                    </span>
-                  </button>
-                ))}
+              <div className="flex items-baseline justify-between gap-3 mb-2">
+                <pre className="ascii-dim text-[9px] tracking-[0.2em]">— QUEUE —</pre>
+                <pre className="ascii-dim text-[9px] tabular-nums">
+                  {p.index + 1}/{p.tracks.length}
+                </pre>
+              </div>
+              {/* Two columns from md up. With a 1000px dock a single column
+                  stranded the platform tag ~700px from its own title; halving
+                  the row width keeps the tag with the track it belongs to and
+                  halves the scrolling. */}
+              <div className="max-h-48 overflow-y-auto pr-1">
+                <div className="grid md:grid-cols-2 gap-x-6 gap-y-px">
+                  {p.tracks.map((t, i) => (
+                    <button
+                      key={t.id}
+                      onClick={() => p.playTrack(i)}
+                      title={t.artist ? `${t.title} — ${t.artist}` : t.title}
+                      className={`dock-queue-row w-full flex items-center gap-3 pl-2 pr-2 py-[5px] text-left text-xs transition-colors ${
+                        i === p.index
+                          ? 'is-current ascii-highlight dock-bloom-soft'
+                          : 'ascii-nav-link hover:ascii-highlight'
+                      }`}
+                    >
+                      <span className="ascii-dim tabular-nums text-[10px] w-5 flex-shrink-0">
+                        {String(i + 1).padStart(2, '0')}
+                      </span>
+                      {/* dir="auto" so Arabic titles lay out right-to-left
+                          instead of mangling their punctuation and numerals. */}
+                      <span className="flex-1 min-w-0 truncate" dir="auto">
+                        {t.title}
+                      </span>
+                      {t.artist && (
+                        <span
+                          className="ascii-dim text-[10px] truncate max-w-[7rem] hidden lg:inline"
+                          dir="auto"
+                        >
+                          {t.artist}
+                        </span>
+                      )}
+                      <span className="ascii-dim text-[9px] w-5 text-right flex-shrink-0">
+                        {t.platform === 'Spotify' ? 'SP' : 'YT'}
+                      </span>
+                    </button>
+                  ))}
+                </div>
               </div>
             </div>
           </div>
@@ -169,14 +192,29 @@ export default function MusicDock() {
                 className={`dock-bloom text-sm font-bold truncate ${
                   playing ? 'dock-flicker' : ''
                 }`}
+                dir="auto"
               >
                 {p.current?.title ?? '—'}
                 <span className={`dock-cursor ${playing ? '' : 'is-idle'}`} />
               </pre>
-              <pre className="ascii-dim text-[10px] truncate">
-                {p.current?.artist ? `${p.current.artist} — ` : ''}
-                {p.current?.platform ?? ''}
-              </pre>
+              <div className="flex items-center gap-2 min-w-0">
+                <pre className="ascii-dim text-[10px] truncate" dir="auto">
+                  {p.current?.artist ? `${p.current.artist} — ` : ''}
+                  {p.current?.platform ?? ''}
+                </pre>
+                {/* Logged-out Spotify listeners get a ~30s preview, not the
+                    track. Confirmed in the browser, where the embed shows its
+                    own "Preview" chip and reports a 29s duration. */}
+                {p.engineId === 'spotify' && (
+                  <span
+                    className="ascii-dim text-[8px] tracking-[0.12em] border px-1 flex-shrink-0"
+                    style={{ borderColor: 'hsl(var(--ascii-border) / 0.5)' }}
+                    title="Spotify plays a ~30 second preview unless you are logged in to Spotify in this browser"
+                  >
+                    PREVIEW
+                  </span>
+                )}
+              </div>
             </div>
 
             <pre className="ascii-dim text-[10px] tabular-nums flex-shrink-0 hidden sm:block">

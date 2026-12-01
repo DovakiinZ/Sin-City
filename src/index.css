@@ -288,6 +288,21 @@
     50% { height: 14px; }
   }
 
+  /* Queue rows. A left accent marks the current track, so the eye does not
+     have to travel to the platform tag at the far end of the row to find it. */
+  .dock-queue-row {
+    border-left: 2px solid transparent;
+  }
+
+  .dock-queue-row:hover {
+    background: hsl(var(--ascii-highlight) / 0.06);
+  }
+
+  .dock-queue-row.is-current {
+    border-left-color: hsl(var(--ascii-highlight));
+    background: hsl(var(--ascii-highlight) / 0.09);
+  }
+
   /* Block cursor after the track title. */
   .dock-cursor {
     display: inline-block;
