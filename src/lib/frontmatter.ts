@@ -1,5 +1,4 @@
 import matter from "gray-matter";
-// @ts-expect-error js-yaml 4 ships no type declarations
 import { load } from "js-yaml";
 
 /**
