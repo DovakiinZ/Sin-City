@@ -134,6 +134,9 @@
     /* Prevent text size adjustment on orientation change */
     -webkit-text-size-adjust: 100%;
     text-size-adjust: 100%;
+    /* Room for the fixed music dock (src/components/player/MusicDock.tsx),
+       added to the safe-area inset rather than replacing it. */
+    padding-bottom: calc(var(--safe-area-inset-bottom) + 7rem);
   }
 
   /* Improve touch targets for mobile */

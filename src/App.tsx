@@ -49,6 +49,8 @@ import { useSpotifyPresence } from "./hooks/useSpotifyPresence";
 import VerifyEmailBanner from "@/components/VerifyEmailBanner";
 import RestrictionGuard from "@/components/RestrictionGuard";
 import VpnGuard from "@/components/VpnGuard";
+import { PlayerProvider } from "@/context/PlayerContext";
+import MusicDock from "@/components/player/MusicDock";
 const VerifyEmail = lazy(() => import("./pages/VerifyEmail"));
 
 const queryClient = new QueryClient();
@@ -115,6 +117,9 @@ const AppContent = () => {
   return (
     // Visit check-in (last activity + server-side IP) and VPN gate
     <VpnGuard>
+      {/* Playback state lives above <Routes> so navigation cannot interrupt it.
+          TerminalCommand is inside too — its mood commands call usePlayer(). */}
+      <PlayerProvider>
       <ScanlineEffect />
       {showTerminal && <TerminalCommand onClose={() => setShowTerminal(false)} />}
       <VerifyEmailBanner />
@@ -161,6 +166,10 @@ const AppContent = () => {
       </div>
 
       {/* Chat is now accessed via /chat route */}
+
+      {/* Mounted once, outside the router, so playback survives navigation. */}
+      <MusicDock />
+      </PlayerProvider>
     </VpnGuard>
   );
 };
