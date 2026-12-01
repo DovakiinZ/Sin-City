@@ -55,14 +55,12 @@ export function useConversations(adminAll = false, includeArchived = false) {
         }
 
         try {
-            // Single query with joins for sessions + last message
+            // message_sessions.participant_* reference auth.users, not profiles, so
+            // PostgREST cannot embed the profiles in this query (it answered 400
+            // PGRST200). Load the sessions, then the profiles in one batch.
             let query = supabase
                 .from("message_sessions")
-                .select(`
-                    *,
-                    participant_1_profile:profiles!message_sessions_participant_1_fkey(id, username, avatar_url),
-                    participant_2_profile:profiles!message_sessions_participant_2_fkey(id, username, avatar_url)
-                `);
+                .select("*");
 
             if (!adminAll) {
                 query = query
@@ -74,72 +72,35 @@ export function useConversations(adminAll = false, includeArchived = false) {
                 }
             }
 
-            const { data: sessionData, error } = await query
+            const { data: rawSessions, error } = await query
                 .order("last_activity_at", { ascending: false });
 
             if (error) {
                 console.error("Session query error:", error);
-                // Fallback to simple query without joins
-                let fallbackQuery = supabase
-                    .from("message_sessions")
-                    .select("*");
-
-                if (!adminAll) {
-                    fallbackQuery = fallbackQuery
-                        .or(`participant_1.eq.${user.id},participant_2.eq.${user.id}`)
-                        .not("status", "eq", "blocked");
-                    if (!includeArchived) {
-                        fallbackQuery = fallbackQuery.not("status", "in", "(archived,deleted)");
-                    }
-                }
-
-                const { data: fallbackData } = await fallbackQuery
-                    .order("last_activity_at", { ascending: false });
-
-                if (fallbackData && fallbackData.length > 0) {
-                    // Get unique other user IDs
-                    const otherUserIds = [...new Set(fallbackData.map(s =>
-                        s.participant_1 === user.id ? s.participant_2 : s.participant_1
-                    ))];
-
-                    // Batch fetch profiles
-                    const { data: profiles } = await supabase
-                        .from("profiles")
-                        .select("id, username, avatar_url")
-                        .in("id", otherUserIds);
-
-                    const profileMap = new Map(profiles?.map(p => [p.id, p]) || []);
-
-                    const enriched = fallbackData.map(session => {
-                        const isParticipant = session.participant_1 === user.id
-                            || session.participant_2 === user.id;
-                        const otherUserId = session.participant_1 === user.id
-                            ? session.participant_2
-                            : session.participant_1;
-                        return {
-                            ...session,
-                            other_user: profileMap.get(otherUserId),
-                            admin_label: isParticipant ? undefined : buildAdminLabel(
-                                profileMap.get(session.participant_1)?.username || session.participant_1_username,
-                                profileMap.get(session.participant_2)?.username || session.participant_2_username
-                            ),
-                            unread_count: 0 // Skip unread for fallback
-                        } as Conversation;
-                    });
-
-                    setConversations(enriched);
-                } else {
-                    setConversations([]);
-                }
-                setLoading(false);
-                return;
-            }
-
-            if (!sessionData || sessionData.length === 0) {
                 setConversations([]);
                 setLoading(false);
                 return;
             }
+
+            if (!rawSessions || rawSessions.length === 0) {
+                setConversations([]);
+                setLoading(false);
+                return;
+            }
+
+            const participantIds = [...new Set(
+                rawSessions.flatMap(s => [s.participant_1, s.participant_2]).filter(Boolean)
+            )] as string[];
+            const { data: profiles } = participantIds.length > 0
+                ? await supabase.from("profiles").select("id, username, avatar_url").in("id", participantIds)
+                : { data: [] as { id: string; username: string | null; avatar_url: string | null }[] };
+            const profileMap = new Map((profiles || []).map(p => [p.id, p]));
+
+            const sessionData = rawSessions.map(s => ({
+                ...s,
+                participant_1_profile: profileMap.get(s.participant_1),
+                participant_2_profile: profileMap.get(s.participant_2),
+            }));
 
             // Map sessions with joined data
             const enriched = await Promise.all(sessionData.map(async (session) => {
@@ -161,7 +122,7 @@ export function useConversations(adminAll = false, includeArchived = false) {
                     .eq("session_id", session.id)
                     .order("created_at", { ascending: false })
                     .limit(1)
-                    .single();
+                    .maybeSingle();
 
                 // A deleted account leaves participant_* NULL and no profile,
                 // so fall back to the username snapshot on the session.

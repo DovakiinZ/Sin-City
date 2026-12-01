@@ -1,5 +1,5 @@
 import { useEffect, useState, useMemo } from "react";
-import matter from "gray-matter";
+import { parseFrontMatter } from "@/lib/frontmatter";
 import { Link, useNavigate } from "react-router-dom";
 import AsciiNewPostForm, { NewPost } from "./MinimalPostForm";
 import UserPanel from "./UserPanel";
@@ -258,7 +258,7 @@ const AsciiFeed = () => {
         FILES.map(async (file) => {
           const res = await fetch(`/posts/${file}`);
           const text = await res.text();
-          const { data, content } = matter(text);
+          const { data, content } = parseFrontMatter(text);
           const frontmatter = data as FrontMatterData;
           return {
             title: String(frontmatter.title || file),

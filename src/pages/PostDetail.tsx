@@ -1,6 +1,6 @@
 import { useParams, useNavigate } from "react-router-dom";
 import { useEffect, useState, useRef } from "react";
-import matter from "gray-matter";
+import { parseFrontMatter } from "@/lib/frontmatter";
 import BackButton from "@/components/BackButton";
 import PostCard from "@/components/PostCard";
 import ThreadNavigation from "@/components/thread/ThreadNavigation";
@@ -162,7 +162,7 @@ export default function PostDetail() {
                 const res = await fetch(`/posts/${slug}.md`);
                 if (res.ok) {
                     const text = await res.text();
-                    const { data, content } = matter(text);
+                    const { data, content } = parseFrontMatter(text);
                     setPost({
                         slug: slug || '',
                         postId: slug || '',

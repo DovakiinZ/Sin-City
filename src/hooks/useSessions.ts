@@ -78,7 +78,7 @@ export function useSessions() {
                             .from("profiles")
                             .select("id, username, avatar_url")
                             .eq("id", otherUserId)
-                            .single()
+                            .maybeSingle()
                         : { data: null };
 
                     // Get last message
@@ -88,7 +88,7 @@ export function useSessions() {
                         .eq("session_id", session.id)
                         .order("created_at", { ascending: false })
                         .limit(1)
-                        .single();
+                        .maybeSingle();
 
                     // Get unread count
                     const { count: unreadCount } = await supabase

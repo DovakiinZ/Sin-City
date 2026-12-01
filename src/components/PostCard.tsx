@@ -601,7 +601,8 @@ export default function PostCard({
 
                 {/* Bookmark Button */}
                 <div onClick={(e) => e.stopPropagation()} className="text-gray-500 hover:text-green-400">
-                    <BookmarkButton postId={post.slug} compact />
+                    {/* bookmarks.post_id is the post's uuid — the slug was rejected with a 400 */}
+                    {post.postId && <BookmarkButton postId={post.postId} compact />}
                 </div>
 
                 {/* Comment Button */}
