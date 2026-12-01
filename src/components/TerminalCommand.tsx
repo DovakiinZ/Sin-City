@@ -4,7 +4,7 @@ import { supabase } from "@/lib/supabase";
 import { convertToAscii } from "@/lib/ascii";
 import { validateMusicUrl } from "@/hooks/useMusicLinks";
 import { arabicPoetry } from "@/data/arabicPoetry";
-import { isSafeMusicUrl } from '@/lib/safeUrl';
+import { usePlayer } from "@/context/PlayerContext";
 
 interface TerminalCommandProps {
     onClose: () => void;
@@ -12,6 +12,7 @@ interface TerminalCommandProps {
 
 const TerminalCommand = ({ onClose }: TerminalCommandProps) => {
     const { user } = useAuth();
+    const player = usePlayer();
     const [input, setInput] = useState("");
     const [isAdmin, setIsAdmin] = useState(false);
     const [textColor, setTextColor] = useState<string>("green");
@@ -167,7 +168,7 @@ const TerminalCommand = ({ onClose }: TerminalCommandProps) => {
         try {
             const { data, error } = await supabase
                 .from('music_links')
-                .select('url, title, platform')
+                .select('id, url, title, platform')
                 .eq('mood', mood)
                 .eq('is_active', true);
 
@@ -181,19 +182,23 @@ const TerminalCommand = ({ onClose }: TerminalCommandProps) => {
                 return `No ${mood} music found. Add some songs with '${mood}' mood in Admin Console!`;
             }
 
-            // Pick random
-            const song = data[Math.floor(Math.random() * data.length)];
-            // Checked at the sink: this value comes from music_links, and until
-            // 2026-11-30g any logged-in account could insert an arbitrary url
-            // there. A `javascript:` URL assigned to location.href runs in this
-            // origin, where the Supabase session lives.
-            if (!isSafeMusicUrl(song.url)) {
-                return `Could not play ${mood} vibes: that track has an unsupported link.`;
-            }
-            // Use location.href for better mobile compatibility (window.open is often blocked)
-            window.location.href = song.url;
-            return `Playing ${mood} vibes: ${song.title} (${song.platform})...`;
+            // This used to assign song.url to location.href, which navigated the
+            // whole tab away and needed an isSafeMusicUrl() guard right here.
+            // The dock loads these rows through resolveEngine(), which performs
+            // that same check at the single entry point into playback — so the
+            // guard now cannot be forgotten by a future call site.
+            const tracks = data.map((row: any) => ({
+                id: row.id,
+                title: row.title,
+                platform: row.platform,
+                url: row.url,
+            }));
 
+            const start = Math.floor(Math.random() * tracks.length);
+            player.loadQueue(tracks, start, true);
+            player.setDrawerOpen(true);
+
+            return `Playing ${mood} vibes in the dock: ${tracks[start].title} (${tracks[start].platform})`;
         } catch (e: any) {
             return `Error: ${e.message}`;
         }

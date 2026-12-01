@@ -3,6 +3,7 @@ import { Music as MusicIcon, Play } from "lucide-react";
 import MusicCard, { MusicMetadata } from "./MusicCard";
 import { extractYouTubeVideoId, getPrivacyEnhancedEmbedUrl, getYouTubeThumbnailUrl } from "@/utils/youtube";
 import { isSafeMusicUrl } from '@/lib/safeUrl';
+import { usePlayer } from '@/context/PlayerContext';
 
 interface MusicEmbedProps {
     url: string;
@@ -25,6 +26,7 @@ const MusicEmbed = ({ url, compact = false, metadata }: MusicEmbedProps) => {
     const [platform, setPlatform] = useState<'spotify' | 'youtube' | 'apple' | 'other'>('other');
     const [showEmbed, setShowEmbed] = useState(false);
     const [fallbackMetadata, setFallbackMetadata] = useState<MusicMetadata | null>(null);
+    const player = usePlayer();
 
     useEffect(() => {
         if (!url) return;
@@ -116,6 +118,30 @@ const MusicEmbed = ({ url, compact = false, metadata }: MusicEmbedProps) => {
 
                 {/* Always show the card as a reliable fallback */}
                 <MusicCard metadata={displayMetadata} compact={compact} />
+
+                {/* Hand playback to the dock so two players never sound at once. */}
+                <button
+                    onClick={() => {
+                        setShowEmbed(false);
+                        player.loadQueue(
+                            [{
+                                // A post embed has no music_links row, so the
+                                // URL is the stable identity here.
+                                id: url,
+                                title: displayMetadata.title,
+                                artist: displayMetadata.artist,
+                                platform: platform === 'spotify' ? 'Spotify' : 'YouTube Music',
+                                url,
+                            }],
+                            0,
+                            true,
+                        );
+                        player.setDrawerOpen(true);
+                    }}
+                    className="mt-2 flex items-center gap-1.5 text-xs ascii-dim hover:ascii-highlight transition-colors"
+                >
+                    ▶ Send to dock
+                </button>
 
                 {/* Play inline button for YouTube only (Spotify auto-shows) */}
                 {embedUrl && !showEmbed && platform === 'youtube' && (

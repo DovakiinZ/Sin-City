@@ -67,6 +67,19 @@ serverless functions under `api/`.
   Cron endpoints authenticate with `Bearer $CRON_SECRET`.
 - **Anonymous posting is a first-class flow.** Guests are rows in `guests`,
   keyed by a browser fingerprint, with a legacy-fingerprint migration path.
+- **Music plays in a bottom dock, never by redirect.** `PlayerProvider`
+  (`src/context/PlayerContext.tsx`) owns queue and transport state and is
+  mounted above `<Routes>`; `MusicDock`
+  (`src/components/player/MusicDock.tsx`) is a sibling of `<PageTransition>`
+  in `App.tsx`. **Mounting it inside a page component would tear down playback
+  on every route change** — that is the one decision here that is expensive to
+  get wrong. Two SDK adapters (`src/lib/player/youtubeEngine.ts`,
+  `spotifyEngine.ts`) sit behind the `PlayerEngine` interface, so the dock
+  never knows which platform is playing and a third source (self-hosted audio)
+  is a new adapter rather than a rewrite. All testable logic lives in
+  `src/lib/player/resolve.ts` and `queue.ts` (41 unit tests); the adapters are
+  deliberately thin because an SDK wrapper cannot be unit tested.
+  Design: `docs/superpowers/specs/2026-12-01-native-music-dock-design.md`.
 
 ## Security conventions — do not regress these
 These were all live vulnerabilities fixed on 2026-11-30; see
@@ -98,10 +111,19 @@ These were all live vulnerabilities fixed on 2026-11-30; see
 8. **Shared secrets compare with `secretMatches()`** (constant-time, and fails
    closed when the env var is unset).
 9. **CORS is an allowlist** (`api/lib/cors.ts`), never `*`.
-10. **No third-party API key may be `VITE_`-prefixed.** Anything `VITE_` is
+10. **`resolveEngine()` (`src/lib/player/resolve.ts`) is the only entry point
+    from a stored music URL into playback,** and it calls `isSafeMusicUrl()`
+    itself. `music_links.url` is attacker-influenced stored data — before
+    `2026-11-30g` any logged-in account could write it. Never hand a stored URL
+    to an engine, an iframe `src`, or a navigation without going through it.
+    The guards that used to sit on the `window.open` / `location.href` sinks
+    were deleted along with those sinks precisely because a per-call-site guard
+    can be forgotten. The CSP admits `https://www.youtube.com` and
+    `https://open.spotify.com` in `script-src` solely for these two SDKs.
+11. **No third-party API key may be `VITE_`-prefixed.** Anything `VITE_` is
     inlined into the browser bundle and is therefore public. Proxy it through a
     function instead — `/api/giphy` is the pattern.
-11. **CSP ships from `vercel.json` with no `'unsafe-inline'` in `script-src`.**
+12. **CSP ships from `vercel.json` with no `'unsafe-inline'` in `script-src`.**
     Keep inline `<script>` out of `index.html` — the Buffer polyfill lives in
     `src/polyfills.ts` precisely so the CSP can stay strict. Adding a new
     third-party API call means adding its host to `connect-src`.
@@ -118,3 +140,36 @@ constant. Changing `IP_HASH_SALT` invalidates all historical `ip_hash` values.
 - Notification `read` only flips on a bell click; activity emails de-duplicate
   on `emailed_at`, not `read`.
 - `gray-matter` only parses static `/posts/*.md`, never user input.
+- A YouTube embed must stay visible while it plays — audio-only breaks
+  YouTube's terms — so the dock force-opens its drawer for YouTube rows and
+  disables COLLAPSE (`videoLocked`). Spotify's 80px embed has no such
+  constraint.
+- **A real audio spectrum is impossible for both engines.** Web Audio cannot
+  read a cross-origin iframe, so there is no visualiser. Don't add one that
+  fakes it with random numbers; it was considered and deliberately dropped.
+- **The music dock is browser-verified for playback** (2026-12-01): Spotify and
+  YouTube both play in the dock with no redirect. Not yet checked: whether
+  playback survives a route change, that only one engine sounds at a time, and
+  the console for CSP violations — see Task 11 Step 3 of the plan. All three
+  SDK unknowns are now settled:
+  1. ~~**Spotify preview length**~~ — **RESOLVED: ~30s preview** when no
+     Spotify session exists in the browser. Observed live: the embed renders
+     its own "Preview" chip and reports a 29s duration. The dock shows a
+     PREVIEW tag for Spotify rows so the UI does not promise full tracks.
+     Logging in to Spotify in the same browser is what unlocks them.
+  2. ~~**Spotify volume**~~ — **RESOLVED: no volume method exists.** Confirmed
+     against Spotify's controller reference. `supportsVolume` is `false` and
+     the dock disables its slider with an explanatory tooltip, rather than
+     calling a method that silently does nothing.
+  3. ~~**`playback_update` units**~~ — **RESOLVED: milliseconds.** Confirmed by
+     a live bug, not by assumption: the first implementation sniffed the unit
+     per value against a 10000 threshold, which could only produce the observed
+     auto-skip if `duration` exceeded 10000 — i.e. ms. Normalisation now lives
+     in `src/lib/player/progress.ts`, where the unit is declared by the engine
+     and applied to the whole payload. **Never scale two fields of one progress
+     payload independently.**
+  The 7-point smoke test is in
+  `docs/superpowers/plans/2026-12-01-native-music-dock.md`, Task 11.
+- **Track titles can be Arabic**, so every title in the dock carries
+  `dir="auto"`. Without it, RTL titles mangle their punctuation and numerals —
+  `12 اغسطس` renders wrongly. Apply it to any new surface that prints a title.

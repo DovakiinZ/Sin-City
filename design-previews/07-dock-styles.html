@@ -1,0 +1,488 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sin City — music dock, six directions</title>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* ===== theme tokens: the six palettes from src/index.css ===== */
+:root{
+  --bg:#0d0208;
+  --hl:hsl(142 76% 50%);
+  --txt:hsl(142 76% 50%);
+  --dim:hsl(142 76% 30%);
+  --faint:hsl(142 76% 18%);
+  --bd:rgba(0,255,65,.30);
+  --bd-hi:rgba(0,255,65,.62);
+  --glow:rgba(0,255,65,.55);
+  --rgb:0,255,65;
+}
+html[data-t="amber"]{--hl:hsl(41 100% 50%);--txt:hsl(41 100% 50%);--dim:hsl(41 100% 30%);--faint:hsl(41 100% 18%);
+  --bd:rgba(255,176,0,.30);--bd-hi:rgba(255,176,0,.62);--glow:rgba(255,176,0,.55);--rgb:255,176,0}
+html[data-t="cyan"]{--hl:hsl(180 100% 50%);--txt:hsl(180 100% 50%);--dim:hsl(180 100% 30%);--faint:hsl(180 100% 18%);
+  --bd:rgba(0,255,255,.30);--bd-hi:rgba(0,255,255,.62);--glow:rgba(0,255,255,.55);--rgb:0,255,255}
+html[data-t="c64"]{--hl:hsl(240 100% 80%);--txt:hsl(240 100% 80%);--dim:hsl(240 100% 60%);--faint:hsl(240 60% 38%);
+  --bd:rgba(157,157,255,.34);--bd-hi:rgba(157,157,255,.66);--glow:rgba(157,157,255,.55);--rgb:157,157,255}
+html[data-t="purple"]{--hl:hsl(270 100% 75%);--txt:hsl(270 100% 75%);--dim:hsl(270 100% 50%);--faint:hsl(270 60% 34%);
+  --bd:rgba(199,125,255,.32);--bd-hi:rgba(199,125,255,.64);--glow:rgba(199,125,255,.55);--rgb:199,125,255}
+
+*{box-sizing:border-box}
+body{
+  margin:0;background:var(--bg);color:var(--txt);
+  font-family:'JetBrains Mono',ui-monospace,'Courier New',monospace;
+  font-size:13px;line-height:1.6;padding:26px 18px 70px;
+}
+.wrap{max-width:1000px;margin:0 auto}
+
+h1{font-size:clamp(17px,3vw,24px);font-weight:700;color:var(--hl);margin:0 0 8px;letter-spacing:.02em}
+.lede{font-size:12px;color:var(--dim);max-width:76ch;margin:0 0 6px;line-height:1.75}
+.lede b{color:var(--txt);font-weight:500}
+.warn{font-size:11px;color:var(--dim);border-left:1px solid var(--bd);padding-left:11px;margin:14px 0 0;max-width:78ch;line-height:1.7}
+
+/* ===== global controls ===== */
+.ctl{display:flex;flex-wrap:wrap;gap:14px;align-items:center;margin:22px 0 28px;padding:13px;border:1px solid var(--bd)}
+.ctl .grp{display:flex;align-items:center;gap:6px}
+.ctl .lab{font-size:9px;letter-spacing:.18em;color:var(--dim);text-transform:uppercase}
+button{
+  font-family:inherit;font-size:11px;color:var(--txt);background:transparent;
+  border:1px solid var(--bd);padding:6px 11px;cursor:pointer;
+  transition:color .15s,border-color .15s,background .15s;
+}
+button:hover{color:var(--hl);border-color:var(--bd-hi);background:rgba(var(--rgb),.08)}
+button[aria-pressed="true"]{background:rgba(var(--rgb),.17);color:var(--hl);border-color:var(--bd-hi)}
+button.big{font-size:12px;padding:8px 18px;background:rgba(var(--rgb),.12)}
+
+/* ===== variant card ===== */
+.card{margin-bottom:30px;border:1px solid var(--bd)}
+.card > header{padding:11px 14px;border-bottom:1px solid var(--bd);display:flex;flex-wrap:wrap;gap:10px;align-items:baseline;justify-content:space-between}
+.card h2{margin:0;font-size:12px;font-weight:700;color:var(--hl);letter-spacing:.1em}
+.card .n{font-size:9px;color:var(--faint);letter-spacing:.2em}
+.card .why{font-size:10.5px;color:var(--dim);padding:10px 14px 0;line-height:1.7;max-width:84ch}
+.card .why b{color:var(--txt);font-weight:400}
+.stage{padding:14px;background:#000}
+
+/* shared bits */
+.cursor{display:inline-block;width:.55em;background:currentColor;animation:blink 1.05s steps(1) infinite;margin-left:2px}
+.cursor.off{animation:none;opacity:.25}
+@keyframes blink{0%,49%{opacity:1}50%,100%{opacity:0}}
+.eq{display:inline-flex;gap:2px;align-items:flex-end;height:14px}
+.eq i{width:3px;background:currentColor;height:3px}
+.playing .eq i{animation:bounce .85s ease-in-out infinite}
+.playing .eq i:nth-child(2){animation-delay:.12s}
+.playing .eq i:nth-child(3){animation-delay:.26s}
+.playing .eq i:nth-child(4){animation-delay:.38s}
+@keyframes bounce{0%,100%{height:3px}50%{height:14px}}
+.mono-num{font-variant-numeric:tabular-nums}
+.wave{font-size:13px;line-height:1;letter-spacing:0;white-space:nowrap;overflow:hidden;cursor:pointer;display:block}
+.wave .done{color:var(--hl)}
+.wave .todo{color:var(--faint)}
+.tbtn{border:1px solid var(--bd);padding:5px 9px;min-width:34px}
+
+/* ---------- V1 terminal classic ---------- */
+.v1{display:grid;grid-template-columns:1fr 2fr auto;gap:14px;align-items:center;border:1px solid var(--bd);padding:10px 12px}
+.v1 .np{display:flex;gap:9px;align-items:center;min-width:0}
+.v1 .art{width:34px;height:34px;border:1px solid var(--bd);display:flex;align-items:center;justify-content:center;color:var(--hl);flex:0 0 auto}
+.v1 .t{font-size:12px;font-weight:700;color:var(--hl);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.v1 .s{font-size:10px;color:var(--dim)}
+.v1 .mid{display:flex;flex-direction:column;gap:5px;min-width:0}
+.v1 .tr{display:flex;gap:5px;justify-content:center}
+.v1 .bar{display:flex;gap:8px;align-items:center;font-size:10px;color:var(--dim)}
+@media(max-width:780px){.v1{grid-template-columns:1fr}}
+
+/* ---------- V2 waveform ---------- */
+.v2{border:1px solid var(--bd);padding:12px}
+.v2 .top{display:flex;justify-content:space-between;gap:12px;align-items:baseline;margin-bottom:9px;flex-wrap:wrap}
+.v2 .t{font-size:15px;font-weight:700;color:var(--hl);letter-spacing:.01em}
+.v2 .a{font-size:10px;color:var(--dim)}
+.v2 .sig{font-size:8px;letter-spacing:.18em;color:var(--faint);text-transform:uppercase}
+.v2 .wave{font-size:17px;padding:4px 0}
+.v2 .foot{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:9px;flex-wrap:wrap}
+.v2 .tr{display:flex;gap:5px}
+
+/* ---------- V3 CRT deluxe ---------- */
+.v3{position:relative;border:1px solid var(--bd-hi);padding:13px;overflow:hidden;background:
+  radial-gradient(ellipse at 50% 120%,rgba(var(--rgb),.09),transparent 70%)}
+.v3::after{content:"";position:absolute;inset:0;pointer-events:none;
+  background:repeating-linear-gradient(180deg,rgba(var(--rgb),.07) 0 1px,transparent 1px 3px)}
+.v3 .glowtxt{color:var(--hl);text-shadow:0 0 4px var(--glow),0 0 13px var(--glow)}
+.v3.playing .glowtxt,.v3.playing .glowtxt{animation:flick 3.2s infinite}
+.v3 .t{font-size:16px;font-weight:700;letter-spacing:.03em}
+.v3 .a{font-size:10px;color:var(--dim);text-shadow:none}
+.v3 .row{display:flex;gap:13px;align-items:center;flex-wrap:wrap;position:relative;z-index:1}
+.v3 .wave{font-size:15px;text-shadow:0 0 5px var(--glow)}
+.v3 .tr{display:flex;gap:5px;position:relative;z-index:1;margin-top:9px}
+@keyframes flick{0%,96%{opacity:1}97%{opacity:.72}98%{opacity:1}99%{opacity:.85}100%{opacity:1}}
+
+/* ---------- V4 BBS box drawing ---------- */
+.v4{color:var(--txt)}
+.v4 pre{margin:0;font-size:12.5px;line-height:1.35;color:var(--dim);white-space:pre}
+.v4 .fill{color:var(--hl)}
+.v4 .tr{display:flex;gap:5px;margin-top:10px}
+.v4 b{color:var(--hl);font-weight:400}
+
+/* ---------- V5 cassette ---------- */
+.v5{border:1px solid var(--bd);padding:13px;display:flex;flex-direction:column;gap:11px}
+.v5 .deck{display:flex;align-items:center;justify-content:center;gap:16px;padding:12px 10px;border:1px solid var(--bd);background:rgba(var(--rgb),.03)}
+.v5 .reel{width:46px;height:46px;border:1px solid var(--bd-hi);border-radius:50%;position:relative;display:flex;align-items:center;justify-content:center;color:var(--hl);font-size:19px}
+.v5.playing .reel{animation:spin 2.4s linear infinite}
+.v5.playing .reel.r2{animation-duration:3.6s}
+@keyframes spin{to{transform:rotate(360deg)}}
+.v5 .tape{flex:1;min-width:40px;height:2px;background:linear-gradient(90deg,var(--bd-hi),var(--bd))}
+.v5 .ctr{font-size:19px;font-weight:700;color:var(--hl);letter-spacing:.1em;border:1px solid var(--bd);padding:3px 9px}
+.v5 .label{text-align:center}
+.v5 .label .t{font-size:13px;font-weight:700;color:var(--hl)}
+.v5 .label .a{font-size:10px;color:var(--dim)}
+.v5 .tr{display:flex;gap:5px;justify-content:center}
+.v5 .tr button{font-size:10px;letter-spacing:.06em}
+
+/* ---------- V6 minimal ---------- */
+.v6{padding:4px 2px}
+.v6 .line{height:1px;background:var(--faint);position:relative;margin:0 0 16px}
+.v6 .line i{position:absolute;left:0;top:0;height:1px;background:var(--hl);box-shadow:0 0 7px var(--glow)}
+.v6 .line i::after{content:"";position:absolute;right:-2px;top:-2px;width:5px;height:5px;background:var(--hl);border-radius:50%;box-shadow:0 0 8px var(--glow)}
+.v6 .row{display:flex;align-items:flex-end;justify-content:space-between;gap:18px;flex-wrap:wrap}
+.v6 .t{font-size:23px;font-weight:500;color:var(--hl);letter-spacing:-.01em;line-height:1.15}
+.v6 .a{font-size:11px;color:var(--dim);margin-top:3px}
+.v6 .tr{display:flex;gap:14px;align-items:center}
+.v6 .tr button{border:0;padding:3px 2px;font-size:13px;color:var(--dim)}
+.v6 .tr button:hover{background:transparent;color:var(--hl)}
+.v6 .time{font-size:10px;color:var(--faint)}
+
+.pick{border:1px solid var(--bd-hi);padding:15px;margin-top:8px;background:linear-gradient(180deg,rgba(var(--rgb),.05),transparent)}
+.pick h2{margin:0 0 9px;font-size:11px;letter-spacing:.18em;color:var(--hl)}
+.pick p{margin:0 0 7px;font-size:11.5px;line-height:1.75;max-width:80ch}
+.pick p:last-child{margin:0}
+.pick b{color:var(--hl);font-weight:500}
+@media(prefers-reduced-motion:reduce){*{animation:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<h1>The dock, six directions</h1>
+<p class="lede">
+  Every variant is the <b>same dock, same data, same palette tokens</b> from
+  <code>src/index.css</code> — only the styling differs. Press PLAY once and all six animate
+  together so you can compare the motion, not just the still. Switch palette to check each one
+  survives all your themes.
+</p>
+<p class="warn">
+  The waveforms are <b>deterministic per track</b>, generated from a hash of the track id — the
+  same song always draws the same shape. They are not live audio analysis, and they can't be:
+  Web Audio cannot read a cross-origin Spotify or YouTube iframe. Everything that moves here is
+  driven by playback state or a fixed seed, never by a random number pretending to be sound.
+</p>
+
+<div class="ctl">
+  <div class="grp">
+    <button id="play" class="big">▶ PLAY ALL</button>
+  </div>
+  <div class="grp">
+    <span class="lab">track</span>
+    <button class="trk" data-i="0" aria-pressed="true">Blinding Lights</button>
+    <button class="trk" data-i="1" aria-pressed="false">Bohemian Rhapsody</button>
+    <button class="trk" data-i="2" aria-pressed="false">Waka Waka</button>
+  </div>
+  <div class="grp">
+    <span class="lab">palette</span>
+    <button class="th" data-t="" aria-pressed="true">GREEN</button>
+    <button class="th" data-t="amber" aria-pressed="false">AMBER</button>
+    <button class="th" data-t="cyan" aria-pressed="false">CYAN</button>
+    <button class="th" data-t="c64" aria-pressed="false">C64</button>
+    <button class="th" data-t="purple" aria-pressed="false">PURPLE</button>
+  </div>
+</div>
+
+<!-- ============ 1 ============ -->
+<section class="card">
+  <header><h2>TERMINAL CLASSIC</h2><span class="n">01 · BASELINE</span></header>
+  <p class="why">What you have now, tightened: blinking cursor on the title, EQ bars in the art
+    slot, flat <b>▓░</b> scrub. Included so the other five have something to beat.</p>
+  <div class="stage">
+    <div class="v1 dock" id="v1">
+      <div class="np">
+        <div class="art"><span class="eq"><i></i><i></i><i></i><i></i></span></div>
+        <div style="min-width:0">
+          <div class="t"><span class="ttl"></span><span class="cursor"></span></div>
+          <div class="s"><span class="plat"></span> · <span class="art-name"></span></div>
+        </div>
+      </div>
+      <div class="mid">
+        <div class="tr">
+          <button class="tbtn">|&lt;</button><button class="tbtn pp">▶</button>
+          <button class="tbtn">&gt;|</button><button class="tbtn">■</button>
+        </div>
+        <div class="bar">
+          <span class="mono-num cur">0:00</span>
+          <span class="wave flat" style="flex:1"></span>
+          <span class="mono-num dur">0:00</span>
+        </div>
+      </div>
+      <div><button class="tbtn">EXPAND</button></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 2 ============ -->
+<section class="card">
+  <header><h2>WAVEFORM SIGNATURE</h2><span class="n">02 · MY PICK</span></header>
+  <p class="why">The scrub becomes a <b>seismograph print unique to each song</b> — click a
+    different track above and the shape changes completely. Title gets room to breathe at 15px.
+    Biggest visual upgrade for the least structural change.</p>
+  <div class="stage">
+    <div class="v2 dock" id="v2">
+      <div class="top">
+        <div>
+          <div class="t"><span class="ttl"></span></div>
+          <div class="a"><span class="art-name"></span></div>
+        </div>
+        <div class="sig">sig <span class="sigid"></span></div>
+      </div>
+      <span class="wave" style="display:block"></span>
+      <div class="foot">
+        <div class="tr">
+          <button class="tbtn">|&lt;</button><button class="tbtn pp">▶</button>
+          <button class="tbtn">&gt;|</button><button class="tbtn">■</button>
+        </div>
+        <div class="mono-num" style="font-size:11px;color:var(--dim)">
+          <span class="cur">0:00</span> / <span class="dur">0:00</span>
+          &nbsp;<span class="plat"></span>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 3 ============ -->
+<section class="card">
+  <header><h2>CRT DELUXE</h2><span class="n">03 · HARDWARE</span></header>
+  <p class="why">Phosphor <b>bloom</b> on the title, scanlines across the dock, and an occasional
+    voltage flicker while playing. Feels like a CRT that's actually warm. Heaviest look —
+    check it in every palette before committing.</p>
+  <div class="stage">
+    <div class="v3 dock" id="v3">
+      <div class="row">
+        <span class="eq" style="color:var(--hl)"><i></i><i></i><i></i><i></i></span>
+        <div style="min-width:0;flex:1">
+          <div class="t glowtxt"><span class="ttl"></span><span class="cursor"></span></div>
+          <div class="a"><span class="art-name"></span> — <span class="plat"></span></div>
+        </div>
+        <div class="mono-num" style="font-size:11px;color:var(--dim)">
+          <span class="cur">0:00</span>/<span class="dur">0:00</span>
+        </div>
+      </div>
+      <span class="wave" style="display:block;margin-top:9px"></span>
+      <div class="tr">
+        <button class="tbtn">|&lt;</button><button class="tbtn pp">▶</button>
+        <button class="tbtn">&gt;|</button><button class="tbtn">■</button>
+        <button class="tbtn">EXPAND</button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 4 ============ -->
+<section class="card">
+  <header><h2>BBS BOX-DRAWING</h2><span class="n">04 · DOS</span></header>
+  <p class="why">The whole dock drawn in <b>box characters</b> with a title plate. Most
+    "Sin City" of the six and costs nothing to render — it's just text. Hardest to make
+    responsive, since box art can't reflow.</p>
+  <div class="stage">
+    <div class="v4 dock" id="v4">
+      <pre class="art-pre"></pre>
+      <div class="tr">
+        <button class="tbtn">|&lt;</button><button class="tbtn pp">▶</button>
+        <button class="tbtn">&gt;|</button><button class="tbtn">■</button>
+        <button class="tbtn">QUEUE</button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 5 ============ -->
+<section class="card">
+  <header><h2>TAPE DECK</h2><span class="n">05 · LOVEABLE</span></header>
+  <p class="why">Two reels that <b>actually turn while playing</b> at different speeds, a
+    mechanical counter, and transport buttons labelled like a cassette deck. The most charming
+    and the least austere — furthest from the rest of the site's tone, which may be the point
+    or may be the problem.</p>
+  <div class="stage">
+    <div class="v5 dock" id="v5">
+      <div class="deck">
+        <div class="reel r1">✳</div>
+        <div class="tape"></div>
+        <div class="ctr mono-num cur">0:00</div>
+        <div class="tape"></div>
+        <div class="reel r2">✳</div>
+      </div>
+      <div class="label">
+        <div class="t"><span class="ttl"></span></div>
+        <div class="a"><span class="art-name"></span> · <span class="plat"></span> · <span class="dur mono-num"></span></div>
+      </div>
+      <div class="tr">
+        <button class="tbtn">⏮ PREV</button><button class="tbtn pp">▶ PLAY</button>
+        <button class="tbtn">NEXT ⏭</button><button class="tbtn">■ STOP</button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 6 ============ -->
+<section class="card">
+  <header><h2>HAIRLINE MINIMAL</h2><span class="n">06 · QUIET</span></header>
+  <p class="why">One <b>hairline progress rule</b> with a glowing head, a big quiet title, and
+    controls that only colour up on hover. The opposite bet: let the feed be the loud thing and
+    the player disappear until wanted.</p>
+  <div class="stage">
+    <div class="v6 dock" id="v6">
+      <div class="line"><i style="width:0%"></i></div>
+      <div class="row">
+        <div>
+          <div class="t"><span class="ttl"></span></div>
+          <div class="a"><span class="art-name"></span> · <span class="plat"></span></div>
+        </div>
+        <div class="tr">
+          <button>|◀</button><button class="pp">▶</button><button>▶|</button>
+          <span class="time mono-num"><span class="cur">0:00</span> / <span class="dur">0:00</span></span>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<div class="pick">
+  <h2>IF YOU WANT MY READ</h2>
+  <p><b>02 Waveform</b> for the look. It is the only one that makes each song feel individual,
+  it reads instantly at a glance, and it drops straight into the dock you already have — the
+  scrub element is the only thing that changes.</p>
+  <p><b>05 Tape Deck</b> is the one that will actually make people smile, and "loveable" was your
+  word. Its risk is tonal: it is the only variant that doesn't look like the rest of cicada.city.</p>
+  <p>They also combine — waveform as the scrub, reels in place of the art slot. Say the word and
+  I'll mock that hybrid too, or just build whichever you pick into the real dock.</p>
+</div>
+</div>
+
+<script>
+"use strict";
+var BLOCKS=["▁","▂","▃","▄","▅","▆","▇","█"];
+var TRACKS=[
+  {id:"0VjIjW4GlUZAMYd2vXMi3b",t:"Blinding Lights",a:"The Weeknd",p:"SPOTIFY",d:200},
+  {id:"fJ9rUzIMcZQ",            t:"Bohemian Rhapsody",a:"Queen",   p:"YOUTUBE",d:355},
+  {id:"RgKAFK5djSk",            t:"Waka Waka",     a:"Shakira",    p:"YOUTUBE",d:229}
+];
+var idx=0, playing=false, pos=0, timer=null;
+function $(s,r){return (r||document).querySelector(s)}
+function $$(s,r){return Array.prototype.slice.call((r||document).querySelectorAll(s))}
+function fmt(s){s=Math.max(0,s|0);return Math.floor(s/60)+":"+String(s%60).padStart(2,"0")}
+
+/* Deterministic per-track shape: FNV-1a seed into xorshift, then an envelope so
+   it reads like a song rather than noise. Same id always draws the same wave. */
+function waveLevels(seed,n){
+  var h=2166136261,i;
+  for(i=0;i<seed.length;i++){h^=seed.charCodeAt(i);h=Math.imul(h,16777619)}
+  var out=[];
+  for(i=0;i<n;i++){
+    h^=h<<13;h^=h>>>17;h^=h<<5;h|=0;
+    var r=((h>>>0)%1000)/1000;
+    var env=0.40+0.60*Math.sin(Math.PI*(i/Math.max(1,n-1)));
+    var lvl=Math.floor(r*env*8);
+    out.push(Math.max(0,Math.min(7,lvl)));
+  }
+  return out;
+}
+function renderWave(el,levels,frac,flat){
+  var n=levels.length, cut=Math.round(frac*n), done="", todo="", i;
+  for(i=0;i<n;i++){
+    var ch=flat?(i<cut?"▓":"░"):BLOCKS[levels[i]];
+    if(i<cut) done+=ch; else todo+=ch;
+  }
+  el.innerHTML='<span class="done">'+done+'</span><span class="todo">'+todo+'</span>';
+}
+
+/* The BBS variant is pure text, so it is drawn rather than laid out. */
+function renderBox(el,tr,frac){
+  var W=46, n=Math.round(frac*W);
+  var fillBar='<span class="fill">'+new Array(n+1).join("█")+'</span>'+new Array(W-n+1).join("░");
+  function pad(s,w){s=String(s);return s.length>w?s.slice(0,w-1)+"…":s+new Array(w-s.length+1).join(" ")}
+  el.innerHTML =
+   "╔══════════════════════════════════════════════════╗\n"+
+   "║ ╡ <b>NOW PLAYING</b> ╞"+pad("",31)+"║\n"+
+   "╠══════════════════════════════════════════════════╣\n"+
+   "║ <b>"+pad(tr.t,48)+"</b> ║\n"+
+   "║ "+pad(tr.a+"  ["+tr.p+"]",48)+" ║\n"+
+   "║ "+fillBar+" ║\n"+
+   "║ "+pad(fmt(pos)+" / "+fmt(tr.d),48)+" ║\n"+
+   "╚══════════════════════════════════════════════════╝";
+}
+
+function paint(){
+  var tr=TRACKS[idx], frac=tr.d>0?Math.min(1,pos/tr.d):0;
+  $$(".ttl").forEach(function(e){e.textContent=tr.t});
+  $$(".art-name").forEach(function(e){e.textContent=tr.a});
+  $$(".plat").forEach(function(e){e.textContent=tr.p});
+  $$(".cur").forEach(function(e){e.textContent=fmt(pos)});
+  $$(".dur").forEach(function(e){e.textContent=fmt(tr.d)});
+  var sig=$(".sigid"); if(sig) sig.textContent=tr.id.slice(0,6).toUpperCase();
+
+  renderWave($("#v1 .wave"),waveLevels(tr.id,34),frac,true);
+  renderWave($("#v2 .wave"),waveLevels(tr.id,60),frac,false);
+  renderWave($("#v3 .wave"),waveLevels(tr.id,52),frac,false);
+  renderBox($("#v4 .art-pre"),tr,frac);
+  $("#v6 .line i").style.width=(frac*100)+"%";
+
+  $$(".pp").forEach(function(b){
+    b.textContent = b.closest("#v5") ? (playing?"❚❚ PAUSE":"▶ PLAY") : (playing?"❚❚":"▶");
+  });
+  $$(".dock").forEach(function(d){d.classList.toggle("playing",playing)});
+  $$(".cursor").forEach(function(c){c.classList.toggle("off",!playing)});
+  $("#play").textContent = playing ? "❚❚ PAUSE ALL" : "▶ PLAY ALL";
+}
+
+function tick(){
+  if(timer) return;
+  timer=setInterval(function(){
+    var tr=TRACKS[idx];
+    pos+=0.25;
+    if(pos>=tr.d) pos=0;
+    paint();
+  },250);
+}
+function halt(){clearInterval(timer);timer=null}
+
+$("#play").addEventListener("click",function(){
+  playing=!playing; playing?tick():halt(); paint();
+});
+$$(".pp").forEach(function(b){
+  b.addEventListener("click",function(){
+    playing=!playing; playing?tick():halt(); paint();
+  });
+});
+$$(".trk").forEach(function(b){
+  b.addEventListener("click",function(){
+    idx=+b.getAttribute("data-i"); pos=0;
+    $$(".trk").forEach(function(o){o.setAttribute("aria-pressed",String(o===b))});
+    paint();
+  });
+});
+$$(".th").forEach(function(b){
+  b.addEventListener("click",function(){
+    var t=b.getAttribute("data-t");
+    if(t) document.documentElement.setAttribute("data-t",t);
+    else document.documentElement.removeAttribute("data-t");
+    $$(".th").forEach(function(o){o.setAttribute("aria-pressed",String(o===b))});
+  });
+});
+/* Click any waveform to seek, like the real dock. */
+$$(".wave").forEach(function(w){
+  w.addEventListener("click",function(e){
+    var r=w.getBoundingClientRect();
+    pos=TRACKS[idx].d*((e.clientX-r.left)/r.width);
+    paint();
+  });
+});
+
+paint();
+</script>
+</body>
+</html>
