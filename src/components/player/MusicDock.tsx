@@ -1,8 +1,10 @@
-import { useCallback } from 'react';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { Music, Play, Pause, SkipBack, SkipForward, Square } from 'lucide-react';
 import { usePlayer } from '@/context/PlayerContext';
+import { WAVEFORM_BLOCKS, waveformLevels } from '@/lib/player/waveform';
 
-const BAR_WIDTH = 30;
+/** Bar counts: the scrub is wide on desktop, so two densities. */
+const BARS = 52;
 
 function fmt(seconds: number): string {
   if (!Number.isFinite(seconds) || seconds < 0) seconds = 0;
@@ -12,9 +14,10 @@ function fmt(seconds: number): string {
 }
 
 /**
- * The persistent player. Mounted once in App.tsx outside the router — see the
- * comment there; mounting it inside a page component tears down playback on
- * every route change.
+ * The persistent player, in the CRT Deluxe treatment.
+ *
+ * Mounted once in App.tsx outside the router — see the comment there; mounting
+ * it inside a page component tears down playback on every route change.
  *
  * Both engine containers are always mounted and shown or hidden with CSS.
  * Rendering them conditionally would unmount the SDK iframe on every platform
@@ -40,7 +43,21 @@ export default function MusicDock() {
 
   const playing = p.status === 'playing';
   const onYouTube = p.engineId === 'youtube';
-  const filled = p.duration > 0 ? Math.round((p.position / p.duration) * BAR_WIDTH) : 0;
+
+  /**
+   * The signature is derived from the track id, so it only changes when the
+   * track does — not on every progress tick.
+   */
+  const levels = useMemo(
+    () => waveformLevels(p.current?.id ?? '', BARS),
+    [p.current?.id],
+  );
+
+  const played = p.duration > 0 ? Math.round((p.position / p.duration) * levels.length) : 0;
+  const waveform = useMemo(() => {
+    const chars = levels.map((l) => WAVEFORM_BLOCKS[l]);
+    return { done: chars.slice(0, played).join(''), todo: chars.slice(played).join('') };
+  }, [levels, played]);
 
   const onScrub = (e: React.MouseEvent<HTMLDivElement>) => {
     if (!p.duration) return;
@@ -48,14 +65,39 @@ export default function MusicDock() {
     p.seek(p.duration * ((e.clientX - r.left) / r.width));
   };
 
+  /**
+   * Publish the bar's measured height so the page can reserve room for it.
+   * A hard-coded padding would be wrong in at least three states: the bar
+   * grows by 128px of video for YouTube rows, it stacks taller on narrow
+   * screens, and it is absent entirely when the catalogue is empty.
+   *
+   * The drawer is deliberately NOT measured — it overlays content when open,
+   * rather than shoving the whole feed down by 320px.
+   */
+  const barRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    const el = barRef.current;
+    const root = document.documentElement;
+    if (!el) {
+      root.style.removeProperty('--dock-h');
+      return;
+    }
+    const apply = () => root.style.setProperty('--dock-h', `${el.offsetHeight}px`);
+    apply();
+    const ro = new ResizeObserver(apply);
+    ro.observe(el);
+    return () => {
+      ro.disconnect();
+      root.style.removeProperty('--dock-h');
+    };
+    // Re-attached when the dock appears or disappears.
+  }, [p.tracks.length === 0]);
+
   // An empty catalogue gets no dock at all, rather than dead controls.
   if (p.tracks.length === 0) return null;
 
   return (
-    <div
-      className="fixed bottom-0 left-0 right-0 z-40 bg-background border-t"
-      style={{ borderColor: 'hsl(var(--ascii-border))' }}
-    >
+    <div className="dock-crt fixed bottom-0 left-0 right-0 z-40 bg-background border-t">
       <div className="max-w-5xl mx-auto px-4">
 
         {/* ---- drawer: the Spotify embed and the queue ---- */}
@@ -64,21 +106,21 @@ export default function MusicDock() {
           style={{ maxHeight: p.drawerOpen ? 320 : 0 }}
         >
           <div className="py-3 flex flex-col gap-3">
-            {/* Always mounted; hidden by width so the iframe survives. Clipping
-                the drawer does not stop audio — only unmounting would. */}
+            {/* Always mounted; collapsed by height so the iframe survives.
+                Clipping the drawer does not stop audio — only unmounting would. */}
             <div className={p.engineId === 'spotify' ? 'block' : 'h-0 overflow-hidden'}>
               <div ref={spRef} className="w-full max-w-md" />
             </div>
 
             <div>
-              <pre className="ascii-dim text-[9px] mb-2">— QUEUE —</pre>
+              <pre className="ascii-dim text-[9px] mb-2 tracking-[0.2em]">— QUEUE —</pre>
               <div className="max-h-44 overflow-y-auto">
                 {p.tracks.map((t, i) => (
                   <button
                     key={t.id}
                     onClick={() => p.playTrack(i)}
                     className={`w-full flex items-center gap-2 px-1 py-1 text-left text-xs ascii-nav-link hover:ascii-highlight ${
-                      i === p.index ? 'ascii-highlight' : ''
+                      i === p.index ? 'ascii-highlight dock-bloom-soft' : ''
                     }`}
                   >
                     <span className="ascii-dim tabular-nums">
@@ -99,9 +141,9 @@ export default function MusicDock() {
         </div>
 
         {/* ---- bar ---- */}
-        <div className="py-2 flex flex-col md:grid md:grid-cols-[1fr_2fr_1fr] md:items-center gap-2 md:gap-4">
+        <div ref={barRef} className="py-2 flex flex-col gap-2">
 
-          <div className="flex items-center gap-2 min-w-0">
+          <div className="flex items-center gap-3 min-w-0">
             {/* The YouTube frame: always mounted, widened only when active so
                 it is on screen for the whole time it plays. */}
             <div className={onYouTube ? 'w-[128px] flex-shrink-0' : 'w-0 overflow-hidden'}>
@@ -114,30 +156,59 @@ export default function MusicDock() {
             </div>
 
             {!onYouTube && (
-              <div className="w-9 h-9 flex-shrink-0 ascii-box flex items-center justify-center">
-                <Music className={`w-4 h-4 ascii-highlight ${playing ? 'animate-pulse' : ''}`} />
-              </div>
+              <span
+                className={`dock-eq ascii-highlight flex-shrink-0 ${playing ? 'is-playing' : ''}`}
+                aria-hidden="true"
+              >
+                <i /><i /><i /><i />
+              </span>
             )}
 
-            <div className="min-w-0">
-              <pre className="ascii-highlight text-xs font-bold truncate">
+            <div className="min-w-0 flex-1">
+              <pre
+                className={`dock-bloom text-sm font-bold truncate ${
+                  playing ? 'dock-flicker' : ''
+                }`}
+              >
                 {p.current?.title ?? '—'}
+                <span className={`dock-cursor ${playing ? '' : 'is-idle'}`} />
               </pre>
               <pre className="ascii-dim text-[10px] truncate">
+                {p.current?.artist ? `${p.current.artist} — ` : ''}
                 {p.current?.platform ?? ''}
-                {p.current?.artist ? ` · ${p.current.artist}` : ''}
               </pre>
             </div>
+
+            <pre className="ascii-dim text-[10px] tabular-nums flex-shrink-0 hidden sm:block">
+              {fmt(p.position)}/{fmt(p.duration)}
+            </pre>
           </div>
 
-          <div className="flex flex-col gap-1 min-w-0">
-            <div className="flex items-center justify-center gap-1">
+          {/* The signature. Deterministic per track — not audio analysis, which
+              a cross-origin iframe makes impossible. */}
+          <div
+            onClick={onScrub}
+            className="cursor-pointer overflow-hidden leading-none"
+            title="Click to seek"
+          >
+            <pre className="text-[15px] leading-none whitespace-nowrap">
+              <span className="dock-bloom">{waveform.done}</span>
+              <span className="ascii-dim opacity-60">{waveform.todo}</span>
+            </pre>
+          </div>
+
+          <div className="flex items-center justify-between gap-3 flex-wrap">
+            <pre className="ascii-dim text-[10px] tabular-nums sm:hidden">
+              {fmt(p.position)}/{fmt(p.duration)}
+            </pre>
+
+            <div className="flex items-center gap-1">
               <button onClick={p.prev} aria-label="Previous"
                 className="ascii-nav-link hover:ascii-highlight p-1.5 ascii-box">
                 <SkipBack className="w-3.5 h-3.5" />
               </button>
               <button onClick={p.toggle} aria-label={playing ? 'Pause' : 'Play'}
-                className="ascii-nav-link hover:ascii-highlight p-1.5 ascii-box px-3">
+                className="ascii-nav-link hover:ascii-highlight p-1.5 px-3 ascii-box">
                 {playing ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
               </button>
               <button onClick={p.next} aria-label="Next"
@@ -149,37 +220,37 @@ export default function MusicDock() {
                 <Square className="w-3.5 h-3.5" />
               </button>
             </div>
-            <div className="flex items-center gap-2">
-              <pre className="ascii-dim text-[10px] tabular-nums">{fmt(p.position)}</pre>
-              <div onClick={onScrub} className="flex-1 min-w-0 cursor-pointer overflow-hidden">
-                <pre className="text-[11px] leading-none whitespace-nowrap">
-                  <span className="ascii-highlight">{'▓'.repeat(Math.max(0, filled))}</span>
-                  <span className="ascii-dim">{'░'.repeat(Math.max(0, BAR_WIDTH - filled))}</span>
-                </pre>
-              </div>
-              <pre className="ascii-dim text-[10px] tabular-nums">{fmt(p.duration)}</pre>
-            </div>
-          </div>
 
-          <div className="flex items-center justify-start md:justify-end gap-2">
-            <label className="flex items-center gap-1">
-              <pre className="ascii-dim text-[9px]">VOL</pre>
-              <input
-                type="range" min={0} max={100} value={p.volume}
-                disabled={!p.supportsVolume}
-                title={p.supportsVolume ? 'Volume' : 'Spotify exposes no volume control — use the embed or your system volume'}
-                onChange={(e) => p.setVolume(Number(e.target.value))}
-                className="w-14 disabled:opacity-30"
-                aria-label="Volume"
-              />
-            </label>
-            <button
-              onClick={() => p.setDrawerOpen(!p.drawerOpen)}
-              title="Queue"
-              className="ascii-nav-link hover:ascii-highlight text-[10px] px-2 py-1 ascii-box"
-            >
-              {p.drawerOpen ? 'COLLAPSE' : 'EXPAND'}
-            </button>
+            <div className="flex items-center gap-2">
+              {onYouTube && (
+                <span
+                  className={`dock-eq ascii-highlight ${playing ? 'is-playing' : ''}`}
+                  aria-hidden="true"
+                >
+                  <i /><i /><i /><i />
+                </span>
+              )}
+              <label className="flex items-center gap-1">
+                <pre className="ascii-dim text-[9px]">VOL</pre>
+                <input
+                  type="range" min={0} max={100} value={p.volume}
+                  disabled={!p.supportsVolume}
+                  title={p.supportsVolume
+                    ? 'Volume'
+                    : 'Spotify exposes no volume control — use the embed or your system volume'}
+                  onChange={(e) => p.setVolume(Number(e.target.value))}
+                  className="w-14 disabled:opacity-30"
+                  aria-label="Volume"
+                />
+              </label>
+              <button
+                onClick={() => p.setDrawerOpen(!p.drawerOpen)}
+                title="Queue"
+                className="ascii-nav-link hover:ascii-highlight text-[10px] px-2 py-1 ascii-box"
+              >
+                {p.drawerOpen ? 'COLLAPSE' : 'EXPAND'}
+              </button>
+            </div>
           </div>
         </div>
       </div>
