@@ -136,6 +136,7 @@ const MusicEmbed = ({ url, compact = false, metadata }: MusicEmbedProps) => {
                             0,
                             true,
                         );
+                        player.setDrawerOpen(true);
                     }}
                     className="mt-2 flex items-center gap-1.5 text-xs ascii-dim hover:ascii-highlight transition-colors"
                 >
