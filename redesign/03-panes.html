@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sin City — 03 Panes</title>
+<link rel="stylesheet" href="shared.css">
+<style>
+  /* 03 PANES — a tiled terminal. Three titled panes fill the screen, the feed
+     scrolls inside its own pane, and a status line replaces header and footer. */
+  html, body { height: 100%; }
+  body { display: grid; grid-template-rows: minmax(0, 1fr) auto; }
+  .grid { display: grid; grid-template-columns: 210px minmax(0, 1fr) 270px; gap: 14px; padding: 22px 56px 14px 14px; min-height: 0; }
+  .side { display: grid; gap: 22px; align-content: start; min-height: 0; }
+  .pane { position: relative; border: 1px solid var(--line); padding: 20px 16px 14px; min-height: 0; }
+  .pane > h2 { position: absolute; top: -10px; left: 12px; margin: 0; padding: 0 8px; background: #000; font-size: 12px; font-weight: 500; color: var(--g); letter-spacing: .06em; }
+  .pane.feed { padding: 0; display: flex; flex-direction: column; border-color: var(--g-dim); }
+  .scroll { overflow-y: auto; padding: 8px 28px 28px; scrollbar-width: thin; scrollbar-color: var(--g-dim) transparent; }
+
+  .nav a { display: flex; gap: 12px; padding: 5px 6px; margin: 0 -6px; color: var(--mute); }
+  .nav a i { font-style: normal; color: var(--g-dim); }
+  .nav a:hover { color: var(--text); }
+  .nav a.on { background: var(--g); color: #000; font-weight: 700; }
+  .nav a.on i { color: #000; }
+  .nav .out { color: var(--red); margin-top: 10px; }
+
+  .compose { display: flex; gap: 10px; align-items: center; padding: 18px 28px 14px; border-bottom: 1px solid var(--line-2); }
+  .compose span { color: var(--g); }
+  .compose input { flex: 1; height: 36px; color: var(--bright); }
+  .compose button { height: 32px; padding: 0 14px; border: 1px solid var(--g); color: var(--g-hi); }
+  .compose button:hover { background: var(--g); color: #000; }
+
+  .post { padding: 20px 0 10px; border-bottom: 1px dashed var(--line); max-width: 680px; margin: 0 auto; }
+  .post:last-child { border-bottom: 0; }
+  .meta { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+  .meta .av { width: 28px; height: 28px; font-size: 12px; }
+  .meta .tm { margin-left: auto; }
+  .pm { margin-top: 10px; }
+  .acts { margin-top: 6px; }
+
+  .np b { display: block; color: var(--bright); font-weight: 500; }
+  .np small { color: var(--mute); font-size: 12px; }
+  .ctl { display: flex; gap: 8px; margin-top: 12px; }
+  .ctl button { flex: 1; height: 36px; display: grid; place-items: center; border: 1px solid var(--line); color: var(--g-hi); }
+  .ctl button:hover { background: var(--g); color: #000; }
+  dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 4px 16px; font-size: 13px; }
+  dt { color: var(--mute); }
+  dd { margin: 0; text-align: right; color: var(--g-hi); }
+  .keys { font-size: 13px; color: var(--mute); display: grid; gap: 4px; }
+  .keys kbd { font: inherit; color: var(--g-hi); display: inline-block; min-width: 28px; }
+
+  .status { display: flex; gap: 0; font-size: 12px; background: var(--g); color: #000; font-weight: 500; white-space: nowrap; overflow: hidden; }
+  .status span { padding: 3px 12px; }
+  .status .k { background: #000; color: var(--g-hi); }
+  .status .r { margin-left: auto; }
+
+  @media (max-width: 1040px) { .grid { grid-template-columns: 190px minmax(0, 1fr); } .side.r { display: none; } }
+  @media (max-width: 720px) {
+    html, body { height: auto; } body { display: block; }
+    .grid { grid-template-columns: minmax(0, 1fr); padding: 22px 14px 64px; }
+    .scroll { overflow: visible; padding: 8px 16px 20px; } .compose { padding: 18px 16px 14px; }
+    .status { position: fixed; bottom: 0; left: 0; right: 0; }
+  }
+</style>
+</head>
+<body>
+<div class="grid">
+  <div class="side">
+    <nav class="pane nav" aria-label="Main">
+      <h2>sin city</h2>
+      <div id="nav"></div>
+      <a class="out" href="#"><i>q</i>Logout</a>
+    </nav>
+  </div>
+
+  <main class="pane feed">
+    <h2>feed — recent</h2>
+    <form class="compose" onsubmit="return false">
+      <span aria-hidden="true">&gt;</span>
+      <input type="text" placeholder="new post as @dovakin" aria-label="New post">
+      <button type="submit">post</button>
+    </form>
+    <div class="scroll" id="feed" tabindex="0"></div>
+  </main>
+
+  <div class="side r">
+    <section class="pane np">
+      <h2>hear this</h2>
+      <b>YouTube Music</b><small>live</small>
+      <div class="ctl">
+        <button aria-label="Previous" id="b-prev"></button>
+        <button aria-label="Play" id="b-play"></button>
+        <button aria-label="Next" id="b-next"></button>
+      </div>
+    </section>
+    <section class="pane">
+      <h2>system</h2>
+      <dl><dt>status</dt><dd>online</dd><dt>mode</dt><dd>ascii</dd><dt>theme</dt><dd>green</dd><dt>user</dt><dd>@dovakin</dd></dl>
+    </section>
+    <section class="pane keys">
+      <h2>keys</h2>
+      <span><kbd>/</kbd>search</span><span><kbd>n</kbd>new post</span><span><kbd>j k</kbd>next / previous</span><span><kbd>l</kbd>like</span>
+    </section>
+  </div>
+</div>
+
+<footer class="status">
+  <span class="k">[sincity]</span><span>0:feed*</span><span class="k">1:posts</span><span class="k">2:ascii</span><span class="k">3:leaderboard</span>
+  <span class="k r">@dovakin</span><span id="clock"></span>
+</footer>
+
+<script src="shared.js"></script>
+<script>
+  const { posts, nav, icon, badge, text, media, actions } = SC;
+  document.getElementById('nav').innerHTML = nav.map(([n, , on], i) => `<a href="#"${on ? ' class="on" aria-current="page"' : ''}><i>${i}</i>${n}</a>`).join('');
+  document.getElementById('b-prev').innerHTML = icon('prev', 14);
+  document.getElementById('b-play').innerHTML = icon('play', 14);
+  document.getElementById('b-next').innerHTML = icon('next', 14);
+  document.getElementById('feed').innerHTML = posts.map((p) => `
+    <article class="post">
+      <div class="meta"><span class="av" aria-hidden="true">${p.u[0]}</span><a class="un" href="#">@${p.u}</a>${badge(p)}<span class="tm">${p.t} · ${p.h}</span></div>
+      ${text(p)}${media(p)}${actions(p)}
+    </article>`).join('');
+  const tick = () => (document.getElementById('clock').textContent = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
+  tick(); setInterval(tick, 30000);
+</script>
+</body>
+</html>

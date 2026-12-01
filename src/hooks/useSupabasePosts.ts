@@ -209,8 +209,9 @@ export function useSupabasePosts() {
 // browser set them meant any visitor could pin their own post above everything
 // for every reader, or fake its way to the top of "popular".
 const CLIENT_INSERTABLE_POST_FIELDS = [
-    'title', 'content', 'excerpt', 'slug', 'tags', 'category',
-    'author_name', 'user_id', 'guest_id', 'guest_identifier',
+    'title', 'type', 'content', 'excerpt', 'slug', 'tags', 'category',
+    'attachments', 'gif_url',
+    'author_name', 'author_avatar', 'user_id', 'guest_id', 'guest_identifier',
     'draft', 'status', 'is_html', 'isHtml', 'text_align', 'textAlign',
     'media_urls', 'media_type', 'music_url', 'music_metadata',
     'is_registered_only', 'parent_id', 'thread_id', 'reply_to',
@@ -422,7 +423,7 @@ export async function replyAsThreadPost(
         .eq("thread_id", threadId)
         .order("thread_position", { ascending: false })
         .limit(1)
-        .single();
+        .maybeSingle();
 
     const nextPosition = (maxPosPost?.thread_position || 1) + 1;
 

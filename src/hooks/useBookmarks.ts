@@ -95,7 +95,7 @@ export async function toggleBookmark(userId: string, postId: string) {
         .select("id")
         .eq("user_id", userId)
         .eq("post_id", postId)
-        .single();
+        .maybeSingle();
 
     if (existing) {
         // Remove bookmark
@@ -125,7 +125,7 @@ export async function isBookmarked(userId: string, postId: string): Promise<bool
         .select("id")
         .eq("user_id", userId)
         .eq("post_id", postId)
-        .single();
+        .maybeSingle();
 
     return !!data;
 }

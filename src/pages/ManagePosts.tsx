@@ -39,7 +39,6 @@ const ManagePosts = () => {
         content: formData.content,
         draft: formData.draft,
         author_name: user?.username || "Anonymous",
-        author_email: user?.email || "",
         user_id: user?.id,
       });
 

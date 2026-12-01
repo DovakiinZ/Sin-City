@@ -297,7 +297,7 @@ export default function Posts() {
         .from('profiles')
         .select('role')
         .eq('id', user.id)
-        .single();
+        .maybeSingle();
 
       if (data?.role === 'admin') {
         setCurrentUserIsAdmin(true);

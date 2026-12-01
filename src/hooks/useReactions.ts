@@ -208,14 +208,14 @@ export async function toggleReaction(
                 .from("posts")
                 .select("user_id, title, slug")
                 .eq("id", postId)
-                .single();
+                .maybeSingle();
 
             // Get liker's profile
             const { data: likerProfile } = await supabase
                 .from("profiles")
                 .select("username")
                 .eq("id", userId)
-                .single();
+                .maybeSingle();
 
             // Send notification (even for self-likes as requested)
             if (post?.user_id) {

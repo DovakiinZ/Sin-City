@@ -48,7 +48,7 @@ export async function notifyNewDirectMessage(input: DmNotificationInput): Promis
                 .from("profiles")
                 .select("username")
                 .eq("id", senderId)
-                .single();
+                .maybeSingle();
             displayName = senderProfile?.username || null;
         }
 

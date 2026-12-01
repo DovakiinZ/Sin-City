@@ -87,7 +87,7 @@ export function useFollow(targetUserId?: string) {
                 .from("profiles")
                 .select("username")
                 .eq("id", user.id)
-                .single();
+                .maybeSingle();
 
             await supabase.from("notifications").insert({
                 user_id: targetUserId,

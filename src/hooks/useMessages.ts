@@ -58,7 +58,7 @@ export function useMessages(conversationId: string | null) {
                 .from("conversations")
                 .select("participant_1, participant_2")
                 .eq("id", conversationId)
-                .single();
+                .maybeSingle();
 
             if (convo) {
                 const otherUserId = convo.participant_1 === user.id
@@ -69,7 +69,7 @@ export function useMessages(conversationId: string | null) {
                     .from("profiles")
                     .select("id, username, avatar_url")
                     .eq("id", otherUserId)
-                    .single();
+                    .maybeSingle();
 
                 setOtherUser(profile);
             }
@@ -79,7 +79,7 @@ export function useMessages(conversationId: string | null) {
                 .from("user_settings")
                 .select("show_read_receipts")
                 .eq("user_id", user.id)
-                .single();
+                .maybeSingle();
 
             setShowReadReceipts(settings?.show_read_receipts ?? true);
 
@@ -120,7 +120,7 @@ export function useMessages(conversationId: string | null) {
                     .from('profiles')
                     .select('username')
                     .eq('id', user.id)
-                    .single();
+                    .maybeSingle();
 
                 const senderUsername = currentUserProfile?.username || 'Someone';
 

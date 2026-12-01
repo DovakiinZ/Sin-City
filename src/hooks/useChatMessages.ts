@@ -39,7 +39,7 @@ export function useChatMessages(sessionId: string | null, isAdmin = false) {
             .from("profiles")
             .select("username, avatar_url")
             .eq("id", userId)
-            .single();
+            .maybeSingle();
 
         const userData: CachedUser = {
             username: data?.username || null,
@@ -120,7 +120,7 @@ export function useChatMessages(sessionId: string | null, isAdmin = false) {
                 .from("message_sessions")
                 .select("participant_1, participant_2, status, participant_1_username, participant_2_username")
                 .eq("id", sessionId)
-                .single();
+                .maybeSingle();
 
             if (session) {
                 const isParticipant1 = session.participant_1 === user.id;

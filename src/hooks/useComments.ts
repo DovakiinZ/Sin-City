@@ -186,7 +186,7 @@ export async function createComment(comment: Omit<Comment, "id" | "created_at" |
             .from("posts")
             .select("user_id, title, slug")
             .eq("id", comment.post_id)
-            .single();
+            .maybeSingle();
 
         let commenterUsername = null;
         if (comment.user_id) {
@@ -195,7 +195,7 @@ export async function createComment(comment: Omit<Comment, "id" | "created_at" |
                 .from("profiles")
                 .select("username")
                 .eq("id", comment.user_id)
-                .single();
+                .maybeSingle();
             commenterUsername = commenterProfile?.username;
         }
 

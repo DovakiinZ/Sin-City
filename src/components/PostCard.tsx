@@ -10,6 +10,7 @@ import { useToast } from "@/hooks/use-toast";
 import { createComment } from "@/hooks/useComments";
 import { decodeHtml, stripHtml, previewWithLinks } from "@/lib/markdown";
 import { sanitizeRichText } from "@/lib/sanitize";
+import { isUuid } from "@/lib/utils";
 import MediaCarousel from "@/components/media/PostMediaCarousel";
 import BookmarkButton from "@/components/bookmarks/BookmarkButton";
 import CommentList from "@/components/comments/CommentList";
@@ -126,7 +127,7 @@ export default function PostCard({
     useEffect(() => {
         if (batchPoll !== undefined) return; // batch data provided (even if null = no poll)
         if (!fullContent) return; // Don't fetch in feed mode
-        if (!post.postId) return;
+        if (!isUuid(post.postId)) return; // built-in markdown posts have no polls
         const fetchPoll = async () => {
             try {
                 const { data: pollData, error } = await supabase
@@ -268,6 +269,7 @@ export default function PostCard({
             return;
         }
         if (toggling) return;
+        if (!isUuid(postIdForReactions)) return; // built-in markdown posts can't be liked
 
         setToggling(true);
         if (user?.id && fullContent) {
@@ -601,7 +603,8 @@ export default function PostCard({
 
                 {/* Bookmark Button */}
                 <div onClick={(e) => e.stopPropagation()} className="text-gray-500 hover:text-green-400">
-                    <BookmarkButton postId={post.slug} compact />
+                    {/* bookmarks.post_id is the post's uuid — the slug was rejected with a 400 */}
+                    {isUuid(post.postId) && <BookmarkButton postId={post.postId} compact />}
                 </div>
 
                 {/* Comment Button */}

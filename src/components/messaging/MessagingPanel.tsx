@@ -646,7 +646,7 @@ function SessionView({ sessionId, onBack, isMobile }: SessionViewProps) {
     useEffect(() => {
         if (user?.id) {
             (async () => {
-                const { data } = await (await import('@/lib/supabase')).supabase.from('profiles').select('username, role').eq('id', user.id).single();
+                const { data } = await (await import('@/lib/supabase')).supabase.from('profiles').select('username, role').eq('id', user.id).maybeSingle();
                 if (data?.username) setMyUsername(data.username);
                 if (data?.role === 'admin') setIsAdmin(true);
             })();

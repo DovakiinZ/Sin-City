@@ -59,7 +59,7 @@ const QuickActions = ({ postId, postTitle, postSlug, className }: QuickActionsPr
                     .from('profiles')
                     .select('role')
                     .eq('id', user.id)
-                    .single();
+                    .maybeSingle();
                 if (profile?.role === 'admin') setIsAdmin(true);
             }
         } catch (error) {

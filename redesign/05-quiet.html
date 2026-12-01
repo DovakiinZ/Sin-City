@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sin City — 05 Quiet</title>
+<link rel="stylesheet" href="shared.css">
+<style>
+  /* 05 QUIET — the least amount of interface. One narrow column, bigger type,
+     green only where it means something, everything else in a floating dock. */
+  body { font-size: 15px; line-height: 1.7; padding-bottom: 140px; }
+  .top { text-align: center; padding: 44px 24px 0; }
+  .logo { font-weight: 700; letter-spacing: .42em; color: var(--g); font-size: 14px; padding-left: .42em; }
+  .tick { margin: 12px 0 0; font-size: 12px; color: var(--mute); display: inline-flex; align-items: center; gap: 8px; }
+  .tick i { width: 6px; height: 6px; border-radius: 50%; background: var(--g); }
+
+  .col { max-width: 600px; margin: 0 auto; padding: 0 24px; }
+  .compose { display: flex; align-items: center; gap: 12px; margin: 44px 0 8px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+  .compose:focus-within { border-color: var(--g); }
+  .compose input { flex: 1; height: 40px; color: var(--bright); }
+  .compose button { color: var(--g-hi); height: 40px; padding: 0 4px; }
+  .compose button:hover { text-decoration: underline; }
+
+  .post { padding: 44px 0 0; }
+  .meta { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; font-size: 13px; }
+  .meta .av { width: 26px; height: 26px; font-size: 11px; }
+  .meta .tm { margin-left: auto; }
+  .pt { font-size: 22px; letter-spacing: -.01em; }
+  .pb { font-size: 16px; margin-top: 6px; color: #dfe9e2; }
+  .pb.big { font-size: 22px; }
+  .pm { border: 0; }
+  .acts { margin-top: 12px; gap: 26px; }
+  .end { text-align: center; padding: 72px 0 0; color: var(--mute); font-size: 13px; }
+  .end a { color: var(--g-hi); }
+
+  .dock { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); z-index: 20; display: flex; align-items: center; gap: 4px; padding: 6px; background: rgba(4, 10, 6, .92); border: 1px solid var(--line); border-radius: 999px; backdrop-filter: blur(8px); }
+  .dock a { width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center; color: var(--mute); }
+  .dock a:hover { color: var(--g-hi); }
+  .dock a.on { color: var(--g-hi); }
+  .dock a.add { background: var(--g); color: #000; margin: 0 6px; }
+  .dock a.add:hover { background: var(--g-hi); }
+  .dock .av { width: 30px; height: 30px; font-size: 11px; }
+
+  @media (max-width: 720px) { .dock { bottom: 56px; } }
+</style>
+</head>
+<body>
+<header class="top">
+  <a class="logo" href="#">SIN CITY</a><br>
+  <span class="tick"><i></i>hear this · YouTube Music · live</span>
+</header>
+
+<div class="col">
+  <form class="compose" onsubmit="return false">
+    <input type="text" placeholder="write something…" aria-label="New post">
+    <button type="submit">post</button>
+  </form>
+  <main id="feed"></main>
+  <p class="end">that's everything recent · <a href="#">view all posts</a></p>
+</div>
+
+<nav class="dock" aria-label="Main">
+  <a class="on" href="#" aria-label="Home" aria-current="page" id="d-home"></a>
+  <a href="#" aria-label="Search" id="d-search"></a>
+  <a class="add" href="#" aria-label="Create post" id="d-plus"></a>
+  <a href="#" aria-label="Notifications" id="d-bell"></a>
+  <a href="#" aria-label="Menu and profile"><span class="av">D</span></a>
+</nav>
+
+<script src="shared.js"></script>
+<script>
+  const { posts, icon, badge, text, media, actions } = SC;
+  [['d-home', 'home'], ['d-search', 'search'], ['d-plus', 'plus'], ['d-bell', 'bell']].forEach(([id, n]) => (document.getElementById(id).innerHTML = icon(n, 20)));
+  document.getElementById('feed').innerHTML = posts.map((p) => `
+    <article class="post">
+      <div class="meta"><span class="av" aria-hidden="true">${p.u[0]}</span><a class="un" href="#">@${p.u}</a>${badge(p)}<span class="tm">${p.t}</span></div>
+      ${text(p)}${media(p)}${actions(p, false)}
+    </article>`).join('');
+</script>
+</body>
+</html>
