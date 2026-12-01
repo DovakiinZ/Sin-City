@@ -61,6 +61,34 @@ export function youTubeVideoId(url: string): string | null {
 }
 
 /**
+ * "type:id" for a Spotify entity expressed either as a spotify: URI or as an
+ * open.spotify.com URL, or null if it is neither.
+ */
+function spotifyEntityKey(value: unknown): string | null {
+  if (typeof value !== 'string' || value.length === 0) return null;
+  const uri = value.match(/^spotify:([a-z]+):([A-Za-z0-9]{10,40})$/);
+  if (uri) return `${uri[1]}:${uri[2]}`;
+  const built = spotifyUri(value);
+  if (built) {
+    const parts = built.split(':');
+    return `${parts[1]}:${parts[2]}`;
+  }
+  return null;
+}
+
+/**
+ * Whether two Spotify identifiers name the same entity, in either notation.
+ *
+ * The embed reports the entity it has actually loaded via playback_update's
+ * playingURI. Comparing against it is how the engine knows the swap finished,
+ * instead of waiting a guessed number of milliseconds.
+ */
+export function sameSpotifyEntity(a: unknown, b: unknown): boolean {
+  const ka = spotifyEntityKey(a);
+  return ka !== null && ka === spotifyEntityKey(b);
+}
+
+/**
  * The single entry point from stored data into playback. Returns null for
  * anything that must not be loaded — including Apple Music, which safeUrl
  * allowlists for post embeds but which has no adapter here.

@@ -15,6 +15,15 @@ function fmt(seconds: number): string {
  * The persistent player. Mounted once in App.tsx outside the router — see the
  * comment there; mounting it inside a page component tears down playback on
  * every route change.
+ *
+ * Both engine containers are always mounted and shown or hidden with CSS.
+ * Rendering them conditionally would unmount the SDK iframe on every platform
+ * switch, and an iframe cannot be reparented or remounted without losing its
+ * player.
+ *
+ * The YouTube frame lives in the bar rather than the drawer, because audio-only
+ * YouTube playback breaks their terms: keeping it in the bar means it stays
+ * visible at all times and the drawer can always be collapsed.
  */
 export default function MusicDock() {
   const p = usePlayer();
@@ -30,6 +39,7 @@ export default function MusicDock() {
   );
 
   const playing = p.status === 'playing';
+  const onYouTube = p.engineId === 'youtube';
   const filled = p.duration > 0 ? Math.round((p.position / p.duration) * BAR_WIDTH) : 0;
 
   const onScrub = (e: React.MouseEvent<HTMLDivElement>) => {
@@ -48,27 +58,16 @@ export default function MusicDock() {
     >
       <div className="max-w-5xl mx-auto px-4">
 
-        {/* ---- drawer ---- */}
+        {/* ---- drawer: the Spotify embed and the queue ---- */}
         <div
           className="overflow-hidden transition-all duration-200"
-          style={{ maxHeight: p.drawerOpen ? 340 : 0 }}
+          style={{ maxHeight: p.drawerOpen ? 320 : 0 }}
         >
-          <div className="py-3 grid gap-4 md:grid-cols-[260px_1fr]">
-            <div>
-              {/* Both engine containers stay mounted; only the active one shows. */}
-              <div className={p.engineId === 'youtube' ? 'block' : 'hidden'}>
-                <div className="w-full aspect-video bg-black ascii-box overflow-hidden">
-                  <div ref={ytRef} className="w-full h-full" />
-                </div>
-              </div>
-              <div className={p.engineId === 'spotify' ? 'block' : 'hidden'}>
-                <div ref={spRef} className="w-full" />
-              </div>
-              {p.engineId === 'youtube' && (
-                <pre className="ascii-dim text-[9px] mt-1 whitespace-pre-wrap">
-                  video stays visible while playing
-                </pre>
-              )}
+          <div className="py-3 flex flex-col gap-3">
+            {/* Always mounted; hidden by width so the iframe survives. Clipping
+                the drawer does not stop audio — only unmounting would. */}
+            <div className={p.engineId === 'spotify' ? 'block' : 'h-0 overflow-hidden'}>
+              <div ref={spRef} className="w-full max-w-md" />
             </div>
 
             <div>
@@ -103,9 +102,23 @@ export default function MusicDock() {
         <div className="py-2 flex flex-col md:grid md:grid-cols-[1fr_2fr_1fr] md:items-center gap-2 md:gap-4">
 
           <div className="flex items-center gap-2 min-w-0">
-            <div className="w-9 h-9 flex-shrink-0 ascii-box flex items-center justify-center">
-              <Music className={`w-4 h-4 ascii-highlight ${playing ? 'animate-pulse' : ''}`} />
+            {/* The YouTube frame: always mounted, widened only when active so
+                it is on screen for the whole time it plays. */}
+            <div className={onYouTube ? 'w-[128px] flex-shrink-0' : 'w-0 overflow-hidden'}>
+              <div
+                className="w-full aspect-video bg-black ascii-box overflow-hidden"
+                title="YouTube requires the video to stay visible while it plays"
+              >
+                <div ref={ytRef} className="w-full h-full" />
+              </div>
             </div>
+
+            {!onYouTube && (
+              <div className="w-9 h-9 flex-shrink-0 ascii-box flex items-center justify-center">
+                <Music className={`w-4 h-4 ascii-highlight ${playing ? 'animate-pulse' : ''}`} />
+              </div>
+            )}
+
             <div className="min-w-0">
               <pre className="ascii-highlight text-xs font-bold truncate">
                 {p.current?.title ?? '—'}
@@ -154,7 +167,7 @@ export default function MusicDock() {
               <input
                 type="range" min={0} max={100} value={p.volume}
                 disabled={!p.supportsVolume}
-                title={p.supportsVolume ? 'Volume' : 'This platform does not expose volume control'}
+                title={p.supportsVolume ? 'Volume' : 'Spotify exposes no volume control — use the embed or your system volume'}
                 onChange={(e) => p.setVolume(Number(e.target.value))}
                 className="w-14 disabled:opacity-30"
                 aria-label="Volume"
@@ -162,13 +175,8 @@ export default function MusicDock() {
             </label>
             <button
               onClick={() => p.setDrawerOpen(!p.drawerOpen)}
-              disabled={p.drawerOpen && p.videoLocked}
-              title={
-                p.drawerOpen && p.videoLocked
-                  ? 'The YouTube frame must stay visible while it plays'
-                  : 'Queue'
-              }
-              className="ascii-nav-link hover:ascii-highlight text-[10px] px-2 py-1 ascii-box disabled:opacity-30"
+              title="Queue"
+              className="ascii-nav-link hover:ascii-highlight text-[10px] px-2 py-1 ascii-box"
             >
               {p.drawerOpen ? 'COLLAPSE' : 'EXPAND'}
             </button>

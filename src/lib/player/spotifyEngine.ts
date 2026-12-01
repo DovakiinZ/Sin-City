@@ -1,7 +1,7 @@
 import type {
   EngineEvent, EngineStatePayload, PlayerEngine, PlayerTrack,
 } from './types';
-import { spotifyUri } from './resolve';
+import { sameSpotifyEntity, spotifyUri } from './resolve';
 import { isTrackEnded, normaliseProgress, type TimeUnit } from './progress';
 
 const API_SRC = 'https://open.spotify.com/embed/iframe-api/v1';
@@ -35,6 +35,21 @@ export function createSpotifyEngine(): PlayerEngine {
   let destroyed = false;
   /** Reset on each load, so 'ended' fires at most once per track. */
   let endedEmitted = false;
+  /**
+   * The URI we have been asked to autoplay but have not managed to start yet.
+   * loadUri() resolves before the embed has swapped entity, and the embed never
+   * autoplays on its own, so resume() has to wait for confirmation that the
+   * right track is loaded.
+   */
+  let pendingAutoplay: string | null = null;
+  let autoplayFallback: ReturnType<typeof setTimeout> | null = null;
+
+  const clearFallback = () => {
+    if (autoplayFallback) {
+      clearTimeout(autoplayFallback);
+      autoplayFallback = null;
+    }
+  };
 
   const emit = (evt: EngineEvent, payload?: unknown) => {
     listeners.get(evt)?.forEach((cb) => cb(payload));
@@ -62,6 +77,20 @@ export function createSpotifyEngine(): PlayerEngine {
               if (typeof d.isPaused === 'boolean') {
                 emit('state', { playing: !d.isPaused } as EngineStatePayload);
               }
+
+              // The entity has swapped and it is the one we asked for, so the
+              // embed will now accept resume(). This replaces a guessed delay.
+              if (pendingAutoplay && sameSpotifyEntity(d.playingURI, pendingAutoplay)) {
+                if (d.isPaused === true && !d.isBuffering) {
+                  pendingAutoplay = null;
+                  clearFallback();
+                  ctrl.resume?.();
+                } else if (d.isPaused === false) {
+                  // Already playing on its own; nothing to do.
+                  pendingAutoplay = null;
+                  clearFallback();
+                }
+              }
               // Spotify has no distinct 'ended' event, so the boundary is
               // detected from progress. endedEmitted makes it fire at most once
               // per track: repeated updates at the end would otherwise advance
@@ -85,10 +114,20 @@ export function createSpotifyEngine(): PlayerEngine {
       }
       if (!controller) return;
       endedEmitted = false;
+      clearFallback();
+      pendingAutoplay = autoplay ? uri : null;
       controller.loadUri(uri);
       if (autoplay) {
-        // loadUri does not autoplay; resume() after the embed swaps entity.
-        setTimeout(() => controller?.resume?.(), 400);
+        // Safety net: if the confirming playback_update never arrives, try
+        // anyway rather than sit in silence. resume() starts playback from a
+        // stopped state too, per Spotify's docs.
+        autoplayFallback = setTimeout(() => {
+          autoplayFallback = null;
+          if (pendingAutoplay) {
+            pendingAutoplay = null;
+            controller?.resume?.();
+          }
+        }, 1500);
       }
     },
 
@@ -101,6 +140,8 @@ export function createSpotifyEngine(): PlayerEngine {
 
     destroy() {
       destroyed = true;
+      clearFallback();
+      pendingAutoplay = null;
       listeners.clear();
       try { controller?.destroy?.(); } catch { /* already gone */ }
       controller = null;

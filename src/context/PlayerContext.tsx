@@ -23,7 +23,6 @@ interface PlayerValue {
   volume: number;
   supportsVolume: boolean;
   drawerOpen: boolean;
-  videoLocked: boolean;
   playableCount: number;
   loadQueue: (tracks: PlayerTrack[], startIndex?: number, autoplay?: boolean) => void;
   playTrack: (index: number) => void;
@@ -157,8 +156,8 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     setPosition(0);
     setDuration(0);
     setEngineId(id);
-    // The YouTube frame has to be on screen while it plays.
-    if (id === 'youtube' && autoplay) setDrawerOpen(true);
+    // No drawer forcing: the YouTube frame lives in the bar, so it is already
+    // on screen whenever it plays and the drawer is free to stay shut.
 
     const engine = await getEngine(id);
     if (!engine) {
@@ -257,7 +256,6 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     volume,
     supportsVolume,
     drawerOpen,
-    videoLocked: engineId === 'youtube' && status === 'playing',
     playableCount: playableCount(queue),
     loadQueue,
     playTrack,

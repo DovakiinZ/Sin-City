@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest';
-import { resolveEngine, spotifyUri, youTubeVideoId } from '../src/lib/player/resolve';
+import {
+  resolveEngine, sameSpotifyEntity, spotifyUri, youTubeVideoId,
+} from '../src/lib/player/resolve';
 
 /**
  * music_links.url is a stored value that, before 2026-11-30g, any logged-in
@@ -89,6 +91,47 @@ describe('spotifyUri', () => {
 
   it('rejects a non-Spotify host', () => {
     expect(spotifyUri('https://music.youtube.com/watch?v=fJ9rUzIMcZQ')).toBeNull();
+  });
+});
+
+/**
+ * The Spotify embed does not autoplay, and loadUri resolves before the entity
+ * has swapped. The engine therefore waits for a playback_update whose
+ * playingURI matches what it asked for, rather than guessing a delay — the
+ * first implementation used setTimeout(400) and tracks silently failed to
+ * start.
+ */
+describe('sameSpotifyEntity', () => {
+  it('matches two identical URIs', () => {
+    expect(sameSpotifyEntity('spotify:track:3n3Ppam7vgaVa1iaRUc9Lp',
+                             'spotify:track:3n3Ppam7vgaVa1iaRUc9Lp')).toBe(true);
+  });
+
+  it('matches a URI against the equivalent web URL', () => {
+    expect(sameSpotifyEntity('spotify:track:3n3Ppam7vgaVa1iaRUc9Lp',
+                             'https://open.spotify.com/track/3n3Ppam7vgaVa1iaRUc9Lp')).toBe(true);
+  });
+
+  it('matches through an intl- prefix', () => {
+    expect(sameSpotifyEntity('spotify:track:0VjIjW4GlUZAMYd2vXMi3b',
+                             'https://open.spotify.com/intl-de/track/0VjIjW4GlUZAMYd2vXMi3b')).toBe(true);
+  });
+
+  it('does not match different ids', () => {
+    expect(sameSpotifyEntity('spotify:track:3n3Ppam7vgaVa1iaRUc9Lp',
+                             'spotify:track:0VjIjW4GlUZAMYd2vXMi3b')).toBe(false);
+  });
+
+  it('does not match the same id under a different entity type', () => {
+    expect(sameSpotifyEntity('spotify:track:3n3Ppam7vgaVa1iaRUc9Lp',
+                             'spotify:album:3n3Ppam7vgaVa1iaRUc9Lp')).toBe(false);
+  });
+
+  it('does not match junk or absent values', () => {
+    expect(sameSpotifyEntity(null, null)).toBe(false);
+    expect(sameSpotifyEntity(undefined, 'spotify:track:3n3Ppam7vgaVa1iaRUc9Lp')).toBe(false);
+    expect(sameSpotifyEntity('', '')).toBe(false);
+    expect(sameSpotifyEntity('spotify:track:3n3Ppam7vgaVa1iaRUc9Lp', 42)).toBe(false);
   });
 });
 
