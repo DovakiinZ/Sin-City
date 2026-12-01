@@ -24,9 +24,10 @@ function fmt(seconds: number): string {
  * switch, and an iframe cannot be reparented or remounted without losing its
  * player.
  *
- * The YouTube frame lives in the bar rather than the drawer, because audio-only
- * YouTube playback breaks their terms: keeping it in the bar means it stays
- * visible at all times and the drawer can always be collapsed.
+ * There is no drawer: the dock is the bar and nothing else. The YouTube frame
+ * therefore sits in the bar itself, which it has to anyway — audio-only YouTube
+ * playback breaks their terms, so the frame must stay on screen while it plays.
+ * Track selection is by next/prev only; there is no queue list here.
  */
 export default function MusicDock() {
   const p = usePlayer();
@@ -70,9 +71,6 @@ export default function MusicDock() {
    * A hard-coded padding would be wrong in at least three states: the bar
    * grows by 128px of video for YouTube rows, it stacks taller on narrow
    * screens, and it is absent entirely when the catalogue is empty.
-   *
-   * The drawer is deliberately NOT measured — it overlays content when open,
-   * rather than shoving the whole feed down by 320px.
    */
   const barRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
@@ -100,67 +98,12 @@ export default function MusicDock() {
     <div className="dock-crt fixed bottom-0 left-0 right-0 z-40 bg-background border-t">
       <div className="max-w-5xl mx-auto px-4">
 
-        {/* ---- drawer: the Spotify embed and the queue ---- */}
-        <div
-          className="overflow-hidden transition-all duration-200"
-          style={{ maxHeight: p.drawerOpen ? 320 : 0 }}
-        >
-          <div className="py-3 flex flex-col gap-3">
-            {/* Always mounted; collapsed by height so the iframe survives.
-                Clipping the drawer does not stop audio — only unmounting would. */}
-            <div className={p.engineId === 'spotify' ? 'block' : 'h-0 overflow-hidden'}>
-              <div ref={spRef} className="w-full max-w-md" />
-            </div>
-
-            <div>
-              <div className="flex items-baseline justify-between gap-3 mb-2">
-                <pre className="ascii-dim text-[9px] tracking-[0.2em]">— QUEUE —</pre>
-                <pre className="ascii-dim text-[9px] tabular-nums">
-                  {p.index + 1}/{p.tracks.length}
-                </pre>
-              </div>
-              {/* Two columns from md up. With a 1000px dock a single column
-                  stranded the platform tag ~700px from its own title; halving
-                  the row width keeps the tag with the track it belongs to and
-                  halves the scrolling. */}
-              <div className="max-h-48 overflow-y-auto pr-1">
-                <div className="grid md:grid-cols-2 gap-x-6 gap-y-px">
-                  {p.tracks.map((t, i) => (
-                    <button
-                      key={t.id}
-                      onClick={() => p.playTrack(i)}
-                      title={t.artist ? `${t.title} — ${t.artist}` : t.title}
-                      className={`dock-queue-row w-full flex items-center gap-3 pl-2 pr-2 py-[5px] text-left text-xs transition-colors ${
-                        i === p.index
-                          ? 'is-current ascii-highlight dock-bloom-soft'
-                          : 'ascii-nav-link hover:ascii-highlight'
-                      }`}
-                    >
-                      <span className="ascii-dim tabular-nums text-[10px] w-5 flex-shrink-0">
-                        {String(i + 1).padStart(2, '0')}
-                      </span>
-                      {/* dir="auto" so Arabic titles lay out right-to-left
-                          instead of mangling their punctuation and numerals. */}
-                      <span className="flex-1 min-w-0 truncate" dir="auto">
-                        {t.title}
-                      </span>
-                      {t.artist && (
-                        <span
-                          className="ascii-dim text-[10px] truncate max-w-[7rem] hidden lg:inline"
-                          dir="auto"
-                        >
-                          {t.artist}
-                        </span>
-                      )}
-                      <span className="ascii-dim text-[9px] w-5 text-right flex-shrink-0">
-                        {t.platform === 'Spotify' ? 'SP' : 'YT'}
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </div>
-          </div>
+        {/* The Spotify embed stays mounted but takes no space. It has no
+            visibility requirement of its own — unlike the YouTube frame — and
+            clipping an iframe does not stop its audio; only unmounting would,
+            which is why it is collapsed rather than removed. */}
+        <div className="h-0 overflow-hidden" aria-hidden="true">
+          <div ref={spRef} className="w-full max-w-md" />
         </div>
 
         {/* ---- bar ---- */}
@@ -217,8 +160,16 @@ export default function MusicDock() {
               </div>
             </div>
 
-            <pre className="ascii-dim text-[10px] tabular-nums flex-shrink-0 hidden sm:block">
+            {/* Position in the queue. The queue list went with the drawer, so
+                this is the only remaining cue about where you are in it. */}
+            <pre className="ascii-dim text-[10px] tabular-nums flex-shrink-0 hidden sm:block text-right leading-snug">
               {fmt(p.position)}/{fmt(p.duration)}
+              {p.tracks.length > 1 && (
+                <>
+                  {'\n'}
+                  {String(p.index + 1).padStart(2, '0')}/{String(p.tracks.length).padStart(2, '0')}
+                </>
+              )}
             </pre>
           </div>
 
@@ -281,13 +232,6 @@ export default function MusicDock() {
                   aria-label="Volume"
                 />
               </label>
-              <button
-                onClick={() => p.setDrawerOpen(!p.drawerOpen)}
-                title="Queue"
-                className="ascii-nav-link hover:ascii-highlight text-[10px] px-2 py-1 ascii-box"
-              >
-                {p.drawerOpen ? 'COLLAPSE' : 'EXPAND'}
-              </button>
             </div>
           </div>
         </div>

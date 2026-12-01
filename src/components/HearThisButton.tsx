@@ -27,7 +27,6 @@ const HearThisButton = () => {
     const start = () => {
         if (tracks.length === 0) return;
         player.loadQueue(tracks, 0, true);
-        player.setDrawerOpen(true);
     };
 
     if (loading) {

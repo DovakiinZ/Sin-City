@@ -22,7 +22,6 @@ interface PlayerValue {
   duration: number;
   volume: number;
   supportsVolume: boolean;
-  drawerOpen: boolean;
   playableCount: number;
   loadQueue: (tracks: PlayerTrack[], startIndex?: number, autoplay?: boolean) => void;
   playTrack: (index: number) => void;
@@ -32,7 +31,6 @@ interface PlayerValue {
   stop: () => void;
   seek: (seconds: number) => void;
   setVolume: (pct: number) => void;
-  setDrawerOpen: (open: boolean) => void;
   registerContainer: (id: EngineId, el: HTMLElement | null) => void;
 }
 
@@ -52,7 +50,6 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
   const [duration, setDuration] = useState(0);
   const [volume, setVolumeState] = useState(70);
   const [supportsVolume, setSupportsVolume] = useState(true);
-  const [drawerOpen, setDrawerOpen] = useState(false);
 
   const containers = useRef<Partial<Record<EngineId, HTMLElement>>>({});
   const engines = useRef<Partial<Record<EngineId, PlayerEngine>>>({});
@@ -156,8 +153,8 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     setPosition(0);
     setDuration(0);
     setEngineId(id);
-    // No drawer forcing: the YouTube frame lives in the bar, so it is already
-    // on screen whenever it plays and the drawer is free to stay shut.
+    // The YouTube frame lives in the dock bar, so it is already on screen
+    // whenever it plays — nothing has to be opened to satisfy YouTube's terms.
 
     const engine = await getEngine(id);
     if (!engine) {
@@ -255,7 +252,6 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     duration,
     volume,
     supportsVolume,
-    drawerOpen,
     playableCount: playableCount(queue),
     loadQueue,
     playTrack,
@@ -265,10 +261,9 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     stop,
     seek,
     setVolume,
-    setDrawerOpen,
     registerContainer,
   }), [
-    queue, status, engineId, position, duration, volume, supportsVolume, drawerOpen,
+    queue, status, engineId, position, duration, volume, supportsVolume,
     loadQueue, playTrack, toggle, advance, stop, seek, setVolume, registerContainer,
   ]);
 
