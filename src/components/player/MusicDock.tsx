@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react';
-import { Music, Play, Pause, SkipBack, SkipForward, Square } from 'lucide-react';
+import {
+  Music, Play, Pause, SkipBack, SkipForward, Square, Volume2, VolumeX,
+} from 'lucide-react';
 import { usePlayer } from '@/context/PlayerContext';
+import VinylDisc from './VinylDisc';
 import { WAVEFORM_BLOCKS, waveformLevels } from '@/lib/player/waveform';
 
 /** Bar counts: the scrub is wide on desktop, so two densities. */
@@ -43,6 +46,9 @@ export default function MusicDock() {
 
   const playing = p.status === 'playing';
   const onYouTube = p.engineId === 'youtube';
+  const platformCode = p.current
+    ? (p.current.platform === 'Spotify' ? 'SP' : 'YT')
+    : null;
 
   /**
    * The signature is derived from the track id, so it only changes when the
@@ -106,10 +112,23 @@ export default function MusicDock() {
           style={{ maxHeight: p.drawerOpen ? 320 : 0 }}
         >
           <div className="py-3 flex flex-col gap-3">
-            {/* Always mounted; collapsed by height so the iframe survives.
-                Clipping the drawer does not stop audio — only unmounting would. */}
-            <div className={p.engineId === 'spotify' ? 'block' : 'h-0 overflow-hidden'}>
-              <div ref={spRef} className="w-full max-w-md" />
+            <div className="flex items-center gap-4">
+              {/* Shown for both engines, so a YouTube row gets a record too —
+                  its video lives in the bar, which leaves this space free. */}
+              <VinylDisc size={124} spinning={playing} label={platformCode} />
+
+              {/* Always mounted; collapsed by height so the iframe survives.
+                  Clipping the drawer does not stop audio — only unmounting
+                  would. */}
+              <div
+                className={
+                  p.engineId === 'spotify'
+                    ? 'block flex-1 min-w-0'
+                    : 'h-0 overflow-hidden'
+                }
+              >
+                <div ref={spRef} className="w-full max-w-md" />
+              </div>
             </div>
 
             <div>
@@ -178,13 +197,12 @@ export default function MusicDock() {
               </div>
             </div>
 
+            {/* The disc replaces the equaliser here rather than joining it:
+                both say only "is it playing", and two of those is noise. The
+                equaliser survives in the control row for YouTube rows, where
+                this slot is taken by the video. */}
             {!onYouTube && (
-              <span
-                className={`dock-eq ascii-highlight flex-shrink-0 ${playing ? 'is-playing' : ''}`}
-                aria-hidden="true"
-              >
-                <i /><i /><i /><i />
-              </span>
+              <VinylDisc size={38} spinning={playing} label={platformCode} />
             )}
 
             <div className="min-w-0 flex-1">
@@ -242,19 +260,19 @@ export default function MusicDock() {
 
             <div className="flex items-center gap-1">
               <button onClick={p.prev} aria-label="Previous"
-                className="ascii-nav-link hover:ascii-highlight p-1.5 ascii-box">
+                className="dock-ctl ascii-nav-link hover:ascii-highlight p-1.5 ascii-box">
                 <SkipBack className="w-3.5 h-3.5" />
               </button>
               <button onClick={p.toggle} aria-label={playing ? 'Pause' : 'Play'}
-                className="ascii-nav-link hover:ascii-highlight p-1.5 px-3 ascii-box">
+                className="dock-ctl ascii-nav-link hover:ascii-highlight p-1.5 px-3 ascii-box">
                 {playing ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
               </button>
               <button onClick={p.next} aria-label="Next"
-                className="ascii-nav-link hover:ascii-highlight p-1.5 ascii-box">
+                className="dock-ctl ascii-nav-link hover:ascii-highlight p-1.5 ascii-box">
                 <SkipForward className="w-3.5 h-3.5" />
               </button>
               <button onClick={p.stop} aria-label="Stop"
-                className="ascii-nav-link hover:ascii-highlight p-1.5 ascii-box">
+                className="dock-ctl ascii-nav-link hover:ascii-highlight p-1.5 ascii-box">
                 <Square className="w-3.5 h-3.5" />
               </button>
             </div>
@@ -268,10 +286,33 @@ export default function MusicDock() {
                   <i /><i /><i /><i />
                 </span>
               )}
+              {/* Mute is volume 0, so it shares Spotify's limitation exactly:
+                  the Embed controller exposes no volume method, and a
+                  cross-origin iframe cannot be silenced from outside it.
+                  Disabled with the reason rather than hidden, matching the
+                  slider beside it. */}
+              <button
+                onClick={p.toggleMute}
+                disabled={!p.supportsVolume}
+                aria-pressed={p.muted}
+                aria-label={p.muted ? 'Unmute' : 'Mute'}
+                title={
+                  p.supportsVolume
+                    ? (p.muted ? 'Unmute' : 'Mute')
+                    : 'Spotify exposes no volume or mute control — use the embed or your system volume'
+                }
+                className={`dock-ctl p-1.5 ascii-box transition-colors disabled:opacity-30 ${
+                  p.muted ? 'ascii-highlight dock-bloom-soft' : 'ascii-nav-link hover:ascii-highlight'
+                }`}
+              >
+                {p.muted
+                  ? <VolumeX className="w-3.5 h-3.5" />
+                  : <Volume2 className="w-3.5 h-3.5" />}
+              </button>
               <label className="flex items-center gap-1">
                 <pre className="ascii-dim text-[9px]">VOL</pre>
                 <input
-                  type="range" min={0} max={100} value={p.volume}
+                  type="range" min={0} max={100} value={p.muted ? 0 : p.volume}
                   disabled={!p.supportsVolume}
                   title={p.supportsVolume
                     ? 'Volume'
@@ -281,10 +322,31 @@ export default function MusicDock() {
                   aria-label="Volume"
                 />
               </label>
+              {/* Disabled rather than hidden when there is no catalogue to
+                  reseed from — the same treatment the volume slider gets on
+                  Spotify, so the control explains itself instead of
+                  disappearing. */}
+              <button
+                onClick={() => p.setRadio(!p.radio)}
+                disabled={!p.canRadio}
+                aria-pressed={p.radio}
+                title={
+                  p.canRadio
+                    ? 'Radio — keeps playing, shuffled, with no repeats until the whole catalogue has been heard'
+                    : 'Radio needs the song catalogue — start playback from HEAR THIS'
+                }
+                className={`dock-ctl text-[10px] px-2 py-1 ascii-box transition-colors disabled:opacity-30 ${
+                  p.radio
+                    ? 'ascii-highlight dock-bloom-soft'
+                    : 'ascii-nav-link hover:ascii-highlight'
+                }`}
+              >
+                RADIO{p.radio ? ' ●' : ''}
+              </button>
               <button
                 onClick={() => p.setDrawerOpen(!p.drawerOpen)}
                 title="Queue"
-                className="ascii-nav-link hover:ascii-highlight text-[10px] px-2 py-1 ascii-box"
+                className="dock-ctl ascii-nav-link hover:ascii-highlight text-[10px] px-2 py-1 ascii-box"
               >
                 {p.drawerOpen ? 'COLLAPSE' : 'EXPAND'}
               </button>

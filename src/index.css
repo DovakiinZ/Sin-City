@@ -226,6 +226,11 @@
      and the voltage flicker that the overlay cannot provide.
      --------------------------------------------------------------------- */
   .dock-crt {
+    /* The dock is position:fixed, so it is laid out against the viewport and
+       does NOT inherit the body's --safe-area-inset-bottom padding. Without
+       this, its bottom row — which is the transport buttons — sits under the
+       iOS home indicator and browser chrome and cannot be tapped. */
+    padding-bottom: var(--safe-area-inset-bottom);
     border-color: hsl(var(--ascii-highlight) / 0.55);
     background-image: radial-gradient(
       ellipse at 50% 135%,
@@ -322,11 +327,108 @@
     50%, 100% { opacity: 0; }
   }
 
+  /* The record. One GPU-composited transform and no JS tick; pausing uses
+     animation-play-state so the disc holds its angle instead of snapping
+     back to zero the moment the audio stops. */
+  .dock-vinyl {
+    position: relative;
+    display: inline-block;
+    border-radius: 50%;
+    box-shadow:
+      0 0 6px hsl(var(--ascii-highlight) / 0.25),
+      0 0 18px hsl(var(--ascii-highlight) / 0.12);
+  }
+
+  .dock-vinyl-spin {
+    display: block;
+    animation: dock-vinyl 1.8s linear infinite;
+    animation-play-state: paused;
+  }
+
+  .dock-vinyl.is-playing .dock-vinyl-spin {
+    animation-play-state: running;
+  }
+
+  /* Sits outside the rotating element on purpose: a highlight that turned
+     with the disc would read as a painted-on mark, not as light. */
+  .dock-vinyl-sheen {
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    pointer-events: none;
+    background: linear-gradient(
+      125deg,
+      hsl(var(--ascii-highlight) / 0.14) 0%,
+      transparent 38%,
+      transparent 62%,
+      hsl(var(--ascii-highlight) / 0.08) 100%
+    );
+  }
+
+  @keyframes dock-vinyl {
+    from { transform: rotate(0deg); }
+    to   { transform: rotate(360deg); }
+  }
+
+  /* The disc's parts. These are CSS rules rather than fill="var(--x)"
+     presentation attributes on purpose: var() is substituted here and is not
+     reliably substituted there. --ascii-bg is palette-independent, so the
+     vinyl stays near-black while its grooves follow the active colour. */
+  .dock-vinyl-body,
+  .dock-vinyl-hole {
+    fill: var(--ascii-bg);
+  }
+
+  .dock-vinyl-rim {
+    fill: none;
+    stroke: hsl(var(--ascii-highlight) / 0.55);
+    stroke-width: 1;
+  }
+
+  .dock-vinyl-groove {
+    fill: none;
+    stroke: hsl(var(--ascii-highlight) / 0.16);
+    stroke-width: 0.6;
+  }
+
+  .dock-vinyl-mark {
+    stroke: hsl(var(--ascii-highlight) / 0.4);
+    stroke-width: 0.8;
+  }
+
+  .dock-vinyl-label {
+    fill: hsl(var(--ascii-highlight) / 0.85);
+  }
+
+  .dock-vinyl-text {
+    fill: var(--ascii-bg);
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+  }
+
+  /* Touch targets. A 14px icon in p-1.5 is about a 26px target, well under
+     the ~44px a finger needs — which is the other half of why dock buttons
+     "sometimes" miss on a phone. Only coarse pointers are widened, so the
+     desktop bar keeps its compact look. */
+  @media (pointer: coarse) {
+    .dock-ctl {
+      min-width: 2.75rem;
+      min-height: 2.75rem;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+  }
+
   /* The flicker and the bounce are decoration; stillness must be available. */
   @media (prefers-reduced-motion: reduce) {
     .dock-flicker,
     .dock-eq.is-playing i,
-    .dock-cursor {
+    .dock-cursor,
+    .dock-vinyl-spin,
+    .dock-vinyl.is-playing .dock-vinyl-spin {
       animation: none;
     }
   }

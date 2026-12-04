@@ -51,6 +51,7 @@ import RestrictionGuard from "@/components/RestrictionGuard";
 import VpnGuard from "@/components/VpnGuard";
 import { PlayerProvider } from "@/context/PlayerContext";
 import MusicDock from "@/components/player/MusicDock";
+import RadioAutostart from "@/components/player/RadioAutostart";
 const VerifyEmail = lazy(() => import("./pages/VerifyEmail"));
 
 const queryClient = new QueryClient();
@@ -169,6 +170,10 @@ const AppContent = () => {
 
       {/* Mounted once, outside the router, so playback survives navigation. */}
       <MusicDock />
+      {/* Renders nothing; starts a radio on a returning listener's first
+          interaction. Must sit here rather than in a page, for the same
+          reason the dock does. */}
+      <RadioAutostart />
       </PlayerProvider>
     </VpnGuard>
   );

@@ -195,7 +195,7 @@ const TerminalCommand = ({ onClose }: TerminalCommandProps) => {
             }));
 
             const start = Math.floor(Math.random() * tracks.length);
-            player.loadQueue(tracks, start, true);
+            player.loadQueue(tracks, start, true, { radio: true, catalogue: tracks });
             player.setDrawerOpen(true);
 
             return `Playing ${mood} vibes in the dock: ${tracks[start].title} (${tracks[start].platform})`;
