@@ -26,7 +26,10 @@ const HearThisButton = () => {
 
     const start = () => {
         if (tracks.length === 0) return;
-        player.loadQueue(tracks, 0, true);
+        // The catalogue is passed as the radio's pool, and radio defaults on
+        // here: this button *is* the whole catalogue, so an endless queue is
+        // what pressing it means. A remembered preference still wins.
+        player.loadQueue(tracks, 0, true, { radio: true, catalogue: tracks });
         player.setDrawerOpen(true);
     };
 

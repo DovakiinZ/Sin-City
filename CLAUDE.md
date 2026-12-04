@@ -77,9 +77,24 @@ serverless functions under `api/`.
   `spotifyEngine.ts`) sit behind the `PlayerEngine` interface, so the dock
   never knows which platform is playing and a third source (self-hosted audio)
   is a new adapter rather than a rewrite. All testable logic lives in
-  `src/lib/player/resolve.ts` and `queue.ts` (41 unit tests); the adapters are
+  `src/lib/player/resolve.ts` and `queue.ts` (69 unit tests); the adapters are
   deliberately thin because an SDK wrapper cannot be unit tested.
   Design: `docs/superpowers/specs/2026-12-01-native-music-dock-design.md`.
+- **Radio mode is a shuffle bag in `queue.ts`, not a recommendation API.**
+  `QueueState` carries `radio`, `catalogue` (the reseed pool) and `bag`
+  (shuffled ids not yet served this cycle); `advanceRadio()` is the single
+  entry point the provider calls to move forward and is exactly `nextIndex`
+  when radio is off, so there is one path through `PlayerContext`, not a
+  branch. Two bounds matter and both have tests: `topUp()` refills the bag at
+  most **once per call**, so a catalogue of entirely unplayable tracks returns
+  unchanged instead of spinning, and `RADIO_HISTORY` caps played history so a
+  long session cannot grow the drawer's list without limit. `RADIO` is an
+  explicit toggle remembered in `localStorage`, **disabled when
+  `catalogue` is empty** — a post embed carries one track and no catalogue, so
+  radio there would be a dead control. `Math.random()` is fine for the
+  shuffle: the H5 check in `scripts/security-invariants.mjs` scans only `api/`
+  and `lib/` and only when `otp`/`token`/`secret` is in the same file.
+  Design: `docs/superpowers/specs/2026-12-04-radio-mode-and-vinyl-design.md`.
 
 ## Security conventions — do not regress these
 These were all live vulnerabilities fixed on 2026-11-30; see
@@ -141,9 +156,68 @@ constant. Changing `IP_HASH_SALT` invalidates all historical `ip_hash` values.
   on `emailed_at`, not `read`.
 - `gray-matter` only parses static `/posts/*.md`, never user input.
 - A YouTube embed must stay visible while it plays — audio-only breaks
-  YouTube's terms — so the dock force-opens its drawer for YouTube rows and
-  disables COLLAPSE (`videoLocked`). Spotify's 80px embed has no such
-  constraint.
+  YouTube's terms. **The dock satisfies this by keeping the YouTube frame in
+  the bar, not in the drawer**, so the frame is on screen whenever it plays and
+  the drawer stays free to collapse. The earlier `videoLocked` approach
+  (force-open the drawer, disable COLLAPSE) was removed with the drawer rework;
+  do not reintroduce drawer forcing. Spotify's embed has no such constraint.
+- **`position: fixed` does not inherit the body's safe-area padding.**
+  `body` carries `padding-bottom: var(--safe-area-inset-bottom)`, but the dock
+  is fixed and laid out against the viewport, so it ignored it entirely and its
+  bottom row — the transport buttons — sat under the iOS home indicator and
+  could not be tapped. `.dock-crt` now sets that padding itself. Any new fixed
+  bottom-anchored UI must do the same.
+- **Dock controls carry `.dock-ctl`, widened to 44px under
+  `@media (pointer: coarse)`.** A 14px icon in `p-1.5` is a ~26px target; that
+  was the other half of "buttons aren't clickable on mobile". Add the class to
+  any new dock control.
+- **Radio autostart is gesture-bound by necessity, not by choice.**
+  `src/components/player/RadioAutostart.tsx` (mounted beside `MusicDock` in
+  `App.tsx`, renders nothing) starts a radio on a returning listener's **first
+  interaction with the page** — browsers refuse unmuted playback outside a
+  gesture and muting is no escape, since Spotify exposes no volume control.
+  Two details are load-bearing: **the catalogue is fetched up front, never
+  inside the gesture handler** (awaiting a query there spends the gesture and
+  the engine refuses to start), and the effect **depends on nothing and reads
+  the player through a ref** — listing `player` would re-run it several times a
+  second, because the provider's value changes on every progress tick. Armed
+  only when `storedRadio()` is `true`, so a first-time reader triggers no query
+  and hears nothing. `loadQueue` writes that preference on the first radio a
+  listener actually gets (a `true` only — storing `false` for a post embed
+  would disarm them permanently).
+- **Mute is volume 0, and dies on the same rock as the volume slider.**
+  Neither SDK has a mute method, so `toggleMute()` sets engine volume to 0 and
+  keeps the chosen level in `volume` for unmute to restore. Spotify's
+  `supportsVolume: false` therefore disables the mute button too — a
+  cross-origin iframe cannot be silenced from outside it. Moving the slider
+  lifts mute rather than doing nothing.
+- **Bulk song import already exists**: Admin → Music Manager → "Bulk"
+  (`src/components/admin/BulkMusicImport.tsx`). It regex-scans pasted text for
+  URLs and validates each through `validateMusicUrl`. Known weakness: it sets
+  no title, so imports land as `"<platform> Song"` unless edited in the
+  preview — real titles would need oEmbed hosts in the CSP `connect-src`.
+- **Mobile browsers refuse the dock's autoplay, and that is not fixable.**
+  `activate()` calls `load(track, true)` after awaiting the SDK's script and
+  ready event, so the user's gesture is long gone and the engine may never
+  start and never report a state. `AUTOPLAY_GRACE_MS` in `PlayerContext` arms a
+  watchdog that drops `'loading'` to `'paused'` after 3s, so PLAY becomes
+  pressable instead of the dock hanging on "loading" forever. **The watchdog
+  only ever overwrites `'loading'`**, so a late state event still wins. Do not
+  "fix" mobile autoplay by muting the engine — that trades a dead dock for
+  silent playback.
+- **An async completion callback must be awaited by the component that shows
+  the busy state.** `ImageCropperModal.handleSave` used to call
+  `onCropComplete(blob)` fire-and-forget while the consumer uploaded, so
+  `processing` cleared immediately, the modal stayed open over the composer's
+  own spinner, and a second tap on a slow connection uploaded the same crop
+  twice — the duplicated-photo bug. The prop is now
+  `(blob) => void | Promise<void>`, it is awaited, and a `savingRef` guards
+  re-entry because two taps in one frame both read the pre-render `processing`
+  state. This pattern applies to every modal that triggers an upload.
+- **CSS variables do not substitute in SVG presentation attributes.**
+  `fill="var(--ascii-bg)"` silently fails; the vinyl's colours therefore live
+  in `.dock-vinyl-*` rules in `src/index.css`, not on the elements. Applies to
+  any future SVG that needs a palette token.
 - **A real audio spectrum is impossible for both engines.** Web Audio cannot
   read a cross-origin iframe, so there is no visualiser. Don't add one that
   fakes it with random numbers; it was considered and deliberately dropped.
