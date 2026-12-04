@@ -19,7 +19,12 @@ const ASPECT_RATIO_OPTIONS = [
 interface ImageCropperModalProps {
     image: string;
     aspectRatio?: number; // 1 for avatar (square), 4 for header (wide). undefined = free
-    onCropComplete: (croppedImageBlob: Blob) => void;
+    /**
+     * May be async — the upload usually is. handleSave awaits it, so the
+     * button stays disabled for the whole upload instead of re-enabling the
+     * instant the blob exists. Returning void still works.
+     */
+    onCropComplete: (croppedImageBlob: Blob) => void | Promise<void>;
     onCancel: () => void;
     cropShape?: 'rect' | 'round';
     showAspectRatioSelector?: boolean;
@@ -121,10 +126,20 @@ export default function ImageCropperModal({
         }
     }, [effectiveAspect]);
 
+    /**
+     * A ref, not the `processing` state: two taps inside one frame both read
+     * the pre-render value of state, so `disabled` cannot stop the second one.
+     * This is what the duplicate-photo bug was — a second tap during a slow
+     * upload added the same crop to the composer twice.
+     */
+    const savingRef = useRef(false);
+
     const handleSave = async () => {
         const imageEl = imgRef.current;
         if (!imageEl || !completedCrop) return;
+        if (savingRef.current) return;
 
+        savingRef.current = true;
         setProcessing(true);
         try {
             const canvas = document.createElement('canvas');
@@ -160,10 +175,14 @@ export default function ImageCropperModal({
                 );
             });
 
-            onCropComplete(blob);
+            // Awaited: the consumer uploads here, and until that resolves this
+            // modal is still on screen covering the composer's own spinner —
+            // so it has to show the busy state itself.
+            await onCropComplete(blob);
         } catch (error) {
             console.error('Error cropping image:', error);
         } finally {
+            savingRef.current = false;
             setProcessing(false);
         }
     };
@@ -182,7 +201,13 @@ export default function ImageCropperModal({
                 {/* Header */}
                 <div className="flex items-center justify-between p-4 border-b border-green-600/50 shrink-0">
                     <h3 className="ascii-highlight text-lg">Adjust Image</h3>
-                    <button onClick={onCancel} className="text-green-600 hover:text-green-400">
+                    {/* Also locked during the upload: closing here revokes the
+                        object URL while the upload is still running. */}
+                    <button
+                        onClick={onCancel}
+                        disabled={processing}
+                        className="text-green-600 hover:text-green-400 disabled:opacity-40"
+                    >
                         <X className="w-5 h-5" />
                     </button>
                 </div>
@@ -252,6 +277,7 @@ export default function ImageCropperModal({
                         <Button
                             variant="outline"
                             onClick={onCancel}
+                            disabled={processing}
                             className="ascii-box"
                         >
                             Cancel
@@ -261,7 +287,7 @@ export default function ImageCropperModal({
                             disabled={processing || !completedCrop}
                             className="bg-green-600 hover:bg-green-500 text-black"
                         >
-                            {processing ? 'Processing...' : 'Apply'}
+                            {processing ? 'Uploading...' : 'Apply'}
                         </Button>
                     </div>
                 </div>
