@@ -64,6 +64,20 @@ const PlayerContext = createContext<PlayerValue | null>(null);
  */
 const AUTOPLAY_GRACE_MS = 3000;
 
+/**
+ * The dock renders nothing while the queue is empty, so on the very first
+ * loadQueue() its engine containers do not exist yet: React has not flushed
+ * the render that mounts them. This is how long getEngine waits for them.
+ */
+const CONTAINER_WAIT_MS = 2000;
+
+/**
+ * An SDK whose script is blocked (CSP, an ad blocker, offline) never calls
+ * back and never errors. Without a bound the dock sits on 'loading' forever
+ * and the radio stalls on the first track that needs that engine.
+ */
+const MOUNT_TIMEOUT_MS = 12000;
+
 
 export function usePlayer(): PlayerValue {
   const ctx = useContext(PlayerContext);
@@ -94,8 +108,17 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const containers = useRef<Partial<Record<EngineId, HTMLElement>>>({});
+  const containerWaiters = useRef<Partial<Record<EngineId, Array<() => void>>>>({});
   const engines = useRef<Partial<Record<EngineId, PlayerEngine>>>({});
-  const mounting = useRef<Partial<Record<EngineId, Promise<void>>>>({});
+  const mounting = useRef<Partial<Record<EngineId, Promise<PlayerEngine | null>>>>({});
+  /**
+   * The engine that owns the transport right now. Events from the other one
+   * are ignored: pausing Spotify to hand over to YouTube makes Spotify report
+   * "paused", and a late YouTube error must not blacklist a Spotify track.
+   */
+  const activeEngine = useRef<EngineId | null>(null);
+  /** Bumped by every activate(); an older call that wakes up late bails out. */
+  const activation = useRef(0);
 
   const queueRef = useRef(queue);
   queueRef.current = queue;
@@ -129,82 +152,133 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
   const advanceRef = useRef<(dir: 1 | -1) => void>(() => undefined);
 
   const registerContainer = useCallback((id: EngineId, el: HTMLElement | null) => {
-    if (el) containers.current[id] = el;
-    else delete containers.current[id];
+    if (el) {
+      containers.current[id] = el;
+      containerWaiters.current[id]?.splice(0).forEach((wake) => wake());
+    } else {
+      delete containers.current[id];
+    }
+  }, []);
+
+  const waitForContainer = useCallback((id: EngineId): Promise<HTMLElement | null> => {
+    const present = containers.current[id];
+    if (present) return Promise.resolve(present);
+    return new Promise((resolve) => {
+      const done = () => {
+        clearTimeout(timer);
+        resolve(containers.current[id] ?? null);
+      };
+      const timer = setTimeout(done, CONTAINER_WAIT_MS);
+      (containerWaiters.current[id] ??= []).push(done);
+    });
   }, []);
 
   /** Creates and mounts an engine on first use, once. */
-  const getEngine = useCallback(async (id: EngineId): Promise<PlayerEngine | null> => {
-    if (engines.current[id]) {
-      await mounting.current[id];
-      return engines.current[id] ?? null;
-    }
-    const container = containers.current[id];
-    if (!container) {
-      console.warn(`[player] no container registered for ${id}`);
-      return null;
-    }
+  const getEngine = useCallback((id: EngineId): Promise<PlayerEngine | null> => {
+    // The promise is stored before anything is awaited, so two callers racing
+    // through the first mount share one engine instead of creating two.
+    const inFlight = mounting.current[id];
+    if (inFlight) return inFlight;
 
-    const engine = id === 'youtube' ? createYouTubeEngine() : createSpotifyEngine();
-    engines.current[id] = engine;
+    let retryable = false;
+    const p = (async (): Promise<PlayerEngine | null> => {
+      const container = await waitForContainer(id);
+      if (!container) {
+        console.warn(`[player] no container registered for ${id}`);
+        retryable = true;
+        return null;
+      }
 
-    engine.on('state', (p) => {
-      clearWatchdog();
-      const playing = (p as { playing: boolean } | undefined)?.playing;
-      setStatus(playing ? 'playing' : 'paused');
-    });
-    engine.on('progress', (p) => {
-      const prog = p as { position: number; duration: number } | undefined;
-      if (!prog) return;
-      clearWatchdog();
-      setPosition(prog.position);
-      if (prog.duration > 0) setDuration(prog.duration);
-    });
-    engine.on('ended', () => advanceRef.current(1));
-    engine.on('error', () => {
-      const track = currentTrack(queueRef.current);
-      if (!track) return;
-      console.warn(`[player] engine refused "${track.title}" — skipping`);
-      const marked = markUnplayable(queueRef.current, track.id);
-      setQueue(marked);
-      queueRef.current = marked;
-      advanceRef.current(1);
-    });
+      const engine = id === 'youtube' ? createYouTubeEngine() : createSpotifyEngine();
+      const mine = () => activeEngine.current === id;
 
-    const p = engine.mount(container).catch((err) => {
-      console.warn('[player] engine failed to mount', err);
-      delete engines.current[id];
-    });
+      engine.on('state', (payload) => {
+        if (!mine()) return;
+        clearWatchdog();
+        const playing = (payload as { playing: boolean } | undefined)?.playing;
+        setStatus(playing ? 'playing' : 'paused');
+      });
+      engine.on('progress', (payload) => {
+        const prog = payload as { position: number; duration: number } | undefined;
+        if (!prog || !mine()) return;
+        clearWatchdog();
+        setPosition(prog.position);
+        if (prog.duration > 0) setDuration(prog.duration);
+      });
+      engine.on('ended', () => {
+        if (mine()) advanceRef.current(1);
+      });
+      engine.on('error', () => {
+        if (!mine()) return;
+        const track = currentTrack(queueRef.current);
+        if (!track) return;
+        console.warn(`[player] engine refused "${track.title}" — skipping`);
+        commit(markUnplayable(queueRef.current, track.id));
+        advanceRef.current(1);
+      });
+
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      try {
+        await Promise.race([
+          engine.mount(container),
+          new Promise<never>((_, reject) => {
+            timer = setTimeout(
+              () => reject(new Error(`${id} engine did not become ready`)),
+              MOUNT_TIMEOUT_MS,
+            );
+          }),
+        ]);
+      } catch (err) {
+        console.warn('[player] engine failed to mount', err);
+        engine.destroy();
+        return null;
+      } finally {
+        clearTimeout(timer);
+      }
+
+      engines.current[id] = engine;
+      // An engine mounted while muted must come up silent, not at full volume.
+      engine.setVolume(effectiveVolume());
+      return engine;
+    })();
+
     mounting.current[id] = p;
-    await p;
-    const mounted = engines.current[id];
-    // An engine mounted while muted must come up silent, not at full volume.
-    mounted?.setVolume(effectiveVolume());
-    return mounted ?? null;
-  }, [clearWatchdog]);
+    // A missing container is worth another try. An SDK that never came up is
+    // not: keeping the null answer lets every later track for that engine skip
+    // at once instead of waiting out the timeout again.
+    void p.then(() => {
+      if (retryable && mounting.current[id] === p) delete mounting.current[id];
+    });
+    return p;
+  }, [clearWatchdog, commit, waitForContainer]);
 
   /** Loads an index, pausing whichever engine is not needed. */
   const activate = useCallback(async (index: number, autoplay: boolean) => {
-    const state = queueRef.current;
-    const track = state.tracks[index];
+    const token = ++activation.current;
+    const track = queueRef.current.tracks[index];
     if (!track) {
       setStatus('idle');
       return;
     }
-    const id = resolveEngine(track.url);
-    if (!id) {
-      console.warn(`[player] unplayable url on "${track.title}" — skipping`);
-      const marked = markUnplayable(state, track.id);
-      commit(marked);
+
+    /** Marks this track refused and moves on, or stops if nothing is left. */
+    const skip = (why: string) => {
+      console.warn(`[player] ${why} on "${track.title}" — skipping`);
+      const marked = commit(markUnplayable(queueRef.current, track.id));
       // advanceRadio, not nextIndex: with radio on, a queue whose remaining
       // tracks are all refused must still be topped up rather than stopping.
       const { state: grown, index: nxt } = advanceRadio(marked);
-      if (nxt !== -1 && nxt !== index) {
+      if (nxt !== -1) {
         commit({ ...grown, index: nxt });
         void activate(nxt, autoplay);
       } else {
         setStatus('idle');
       }
+    };
+
+    const id = resolveEngine(track.url);
+    if (!id) {
+      skip('unplayable url');
       return;
     }
 
@@ -218,16 +292,24 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     setPosition(0);
     setDuration(0);
     setEngineId(id);
+    activeEngine.current = id;
     // No drawer forcing: the YouTube frame lives in the bar, so it is already
     // on screen whenever it plays and the drawer is free to stay shut.
 
     const engine = await getEngine(id);
+    // A newer activate() started while this one waited for the SDK. Loading
+    // now would start a track the listener has already moved past.
+    if (token !== activation.current) return;
     if (!engine) {
-      setStatus('idle');
+      // The SDK is blocked or never came up. Skipping keeps the radio alive
+      // on whatever the other engine can still play.
+      skip(`${id} engine unavailable`);
       return;
     }
     setSupportsVolume(engine.supportsVolume);
     await engine.load(track, autoplay);
+    if (token !== activation.current) return;
+    clearWatchdog();
     if (!autoplay) {
       setStatus('paused');
       return;
@@ -239,7 +321,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       watchdog.current = null;
       setStatus((s) => (s === 'loading' ? 'paused' : s));
     }, AUTOPLAY_GRACE_MS);
-  }, [getEngine, clearWatchdog]);
+  }, [getEngine, clearWatchdog, commit]);
 
   const advance = useCallback((dir: 1 | -1) => {
     const state = queueRef.current;

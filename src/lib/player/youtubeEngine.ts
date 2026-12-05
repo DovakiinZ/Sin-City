@@ -35,6 +35,12 @@ export function createYouTubeEngine(): PlayerEngine {
   let poll: ReturnType<typeof setInterval> | null = null;
   let destroyed = false;
   let pendingVolume = 70;
+  /**
+   * Reset on each load. The IFrame API can report one refused video twice,
+   * and the provider blames whichever track is current — so a repeat would
+   * skip, and blacklist, the next song as well.
+   */
+  let errorEmitted = false;
 
   const emit = (evt: EngineEvent, payload?: unknown) => {
     listeners.get(evt)?.forEach((cb) => cb(payload));
@@ -94,7 +100,11 @@ export function createYouTubeEngine(): PlayerEngine {
               }
             },
             // The commonest real failure: embedding is refused at play time.
-            onError: (e: any) => emit('error', e?.data ?? 'unknown'),
+            onError: (e: any) => {
+              if (errorEmitted) return;
+              errorEmitted = true;
+              emit('error', e?.data ?? 'unknown');
+            },
           },
         });
       });
@@ -107,6 +117,7 @@ export function createYouTubeEngine(): PlayerEngine {
         return;
       }
       if (!player) return;
+      errorEmitted = false;
       if (autoplay) player.loadVideoById(id);
       else player.cueVideoById(id);
     },

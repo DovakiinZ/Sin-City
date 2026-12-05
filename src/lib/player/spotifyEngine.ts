@@ -36,6 +36,13 @@ export function createSpotifyEngine(): PlayerEngine {
   /** Reset on each load, so 'ended' fires at most once per track. */
   let endedEmitted = false;
   /**
+   * Set once the track now loading has reported a position short of its end.
+   * loadUri() does not swap the entity at once, so the embed can repeat the
+   * finished track's last update after load() has reset endedEmitted; without
+   * this that repeat reads as a second 'ended' and the queue skips a song.
+   */
+  let armed = false;
+  /**
    * The URI we have been asked to autoplay but have not managed to start yet.
    * loadUri() resolves before the embed has swapped entity, and the embed never
    * autoplays on its own, so resume() has to wait for confirmation that the
@@ -95,7 +102,9 @@ export function createSpotifyEngine(): PlayerEngine {
               // detected from progress. endedEmitted makes it fire at most once
               // per track: repeated updates at the end would otherwise advance
               // the queue several times.
-              if (!endedEmitted && isTrackEnded(progress.position, progress.duration)) {
+              const atEnd = isTrackEnded(progress.position, progress.duration);
+              if (!atEnd) armed = true;
+              if (armed && !endedEmitted && atEnd) {
                 endedEmitted = true;
                 emit('ended');
               }
@@ -114,6 +123,7 @@ export function createSpotifyEngine(): PlayerEngine {
       }
       if (!controller) return;
       endedEmitted = false;
+      armed = false;
       clearFallback();
       pendingAutoplay = autoplay ? uri : null;
       controller.loadUri(uri);

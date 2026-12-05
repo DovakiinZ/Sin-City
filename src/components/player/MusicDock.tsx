@@ -146,7 +146,9 @@ export default function MusicDock() {
                 <div className="grid md:grid-cols-2 gap-x-6 gap-y-px">
                   {p.tracks.map((t, i) => (
                     <button
-                      key={t.id}
+                      // The radio re-serves the catalogue once its bag
+                      // empties, so an id can appear twice in this list.
+                      key={`${i}:${t.id}`}
                       onClick={() => p.playTrack(i)}
                       title={t.artist ? `${t.title} — ${t.artist}` : t.title}
                       className={`dock-queue-row w-full flex items-center gap-3 pl-2 pr-2 py-[5px] text-left text-xs transition-colors ${
