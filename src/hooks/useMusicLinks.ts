@@ -69,9 +69,15 @@ export function useMusicLinks() {
             console.error("Error adding music link:", error);
             toast({
                 title: "Error",
+                // The production console is silenced, so the toast is the only
+                // place the real cause can surface. Name it instead of guessing.
                 description: error.message.includes("duplicate")
                     ? "This song URL already exists"
-                    : "Failed to add music link. (Did you run the Migration?)",
+                    : error.message.includes("row-level security")
+                        ? "Only an admin can add music links"
+                        : error.message.includes("music_links_url_allowlist")
+                            ? "That URL is not a Spotify, YouTube or Apple Music link"
+                            : `Failed to add music link: ${error.message}${error.code ? ` (${error.code})` : ""}`,
                 variant: "destructive",
             });
             return false;
