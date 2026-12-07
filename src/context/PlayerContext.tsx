@@ -25,6 +25,12 @@ interface PlayerValue {
   /** Silenced without losing the chosen volume level. */
   muted: boolean;
   supportsVolume: boolean;
+  /**
+   * The dock is a thin strip — title, play/pause, a chevron — rather than the
+   * full transport. Starts true, so arriving at the site never costs the
+   * listener a bar they did not ask for.
+   */
+  collapsed: boolean;
   drawerOpen: boolean;
   playableCount: number;
   /** Endless playback: reaching the end of the queue appends more. */
@@ -46,6 +52,7 @@ interface PlayerValue {
   setVolume: (pct: number) => void;
   toggleMute: () => void;
   setRadio: (on: boolean) => void;
+  setCollapsed: (collapsed: boolean) => void;
   setDrawerOpen: (open: boolean) => void;
   registerContainer: (id: EngineId, el: HTMLElement | null) => void;
 }
@@ -96,6 +103,15 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
   const [volume, setVolumeState] = useState(70);
   const [muted, setMuted] = useState(false);
   const [supportsVolume, setSupportsVolume] = useState(true);
+  /**
+   * Collapsed on arrival, and deliberately not remembered. A radio can start
+   * itself on a returning listener's first tap (RadioAutostart), so the dock
+   * must never be the thing that greets them: the strip states what is playing
+   * and offers a pause, and the transport is one tap away. Persisting an
+   * "expanded" choice would hand that first-impression problem straight back.
+   * The state lives above the router, so it survives route changes.
+   */
+  const [collapsed, setCollapsedState] = useState(true);
   const [drawerOpen, setDrawerOpen] = useState(false);
 
   /** Cleared by any engine state or progress event; see AUTOPLAY_GRACE_MS. */
@@ -445,6 +461,16 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     commit(topUp(applyRadio(queueRef.current, on)));
   }, [commit]);
 
+  /**
+   * Collapsing closes the queue drawer with it. A 320px drawer left hanging
+   * off a strip the listener just asked to get out of the way is not a state
+   * worth being able to reach.
+   */
+  const setCollapsed = useCallback((next: boolean) => {
+    setCollapsedState(next);
+    if (next) setDrawerOpen(false);
+  }, []);
+
   // Tear every engine down when the app unmounts.
   useEffect(() => () => {
     clearWatchdog();
@@ -463,6 +489,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     volume,
     muted,
     supportsVolume,
+    collapsed,
     drawerOpen,
     playableCount: playableCount(queue),
     radio: queue.radio,
@@ -477,12 +504,13 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     setVolume,
     toggleMute,
     setRadio,
+    setCollapsed,
     setDrawerOpen,
     registerContainer,
   }), [
     queue, status, engineId, position, duration, volume, muted, supportsVolume,
-    drawerOpen, loadQueue, playTrack, toggle, advance, stop, seek, setVolume,
-    toggleMute, setRadio, registerContainer,
+    collapsed, drawerOpen, loadQueue, playTrack, toggle, advance, stop, seek,
+    setVolume, toggleMute, setRadio, setCollapsed, registerContainer,
   ]);
 
   return <PlayerContext.Provider value={value}>{children}</PlayerContext.Provider>;

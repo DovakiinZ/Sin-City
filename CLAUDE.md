@@ -95,6 +95,18 @@ serverless functions under `api/`.
   shuffle: the H5 check in `scripts/security-invariants.mjs` scans only `api/`
   and `lib/` and only when `otp`/`token`/`secret` is in the same file.
   Design: `docs/superpowers/specs/2026-12-04-radio-mode-and-vinyl-design.md`.
+- **The dock arrives collapsed, and its identity row IS the collapsed strip.**
+  `collapsed` lives in `PlayerContext` (starts `true`, deliberately **not**
+  persisted — a radio can autostart on a returning listener's first tap, so an
+  "expanded" memory would hand back the exact complaint it was added to fix).
+  The strip is not a second, smaller rendering of the bar: it is the bar's
+  first row, and only the rows *below* it are conditionally rendered. That is
+  load-bearing — the YouTube frame sits in that row, so collapsing can never
+  hide a playing video and turn it into audio-only playback. Neither engine
+  container is in the part that unmounts (YouTube is in the identity row,
+  Spotify in the drawer, which is clipped to 0 height rather than unmounted).
+  `setCollapsed(true)` closes the drawer with it, and the drawer's own toggle
+  is labelled `QUEUE ▾/▴` now that the dock-level chevron owns EXPAND.
 
 ## Security conventions — do not regress these
 These were all live vulnerabilities fixed on 2026-11-30; see
